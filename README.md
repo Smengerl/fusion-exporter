@@ -6,6 +6,16 @@
 
 Automatic exporter for Autodesk Fusion 360 files into the formats commonly used in the author's GitHub projects.
 
+## Table of Contents
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Requirements](#requirements)
+- [Compatibility](#compatibility)
+- [Development](#development)
+- [License](#license)
+- [Authors](#authors)
+
 This add-in automates exporting Fusion 360 designs (STL, PNG previews, etc.) and places the results into a folder layout ready to be published alongside project source on GitHub.
 
 ## Features
