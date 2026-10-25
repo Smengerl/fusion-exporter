@@ -1,10 +1,10 @@
-# Auto GitHub Exporter
+# Fusion 360 → GitHub Exporter
 
 [![3D Printing](https://img.shields.io/badge/3D_printing-STL-green)](#)
 [![CAD](https://img.shields.io/badge/CAD-Autodesk_Fusion-green)](#)
 [![License](https://img.shields.io/badge/license-CC%20BY--SA%204.0-blue)](http://creativecommons.org/licenses/by-sa/4.0/)
 
-Automatic exporter for Autodesk Fusion 360 files into the formats commonly used in the author's GitHub projects.
+Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commit GitHub folder: one STL and one preview image per component, plus assembly previews.
 
 ## Table of Contents
 - [Features](#features)
@@ -17,6 +17,13 @@ Automatic exporter for Autodesk Fusion 360 files into the formats commonly used 
 - [Authors](#authors)
 
 This add-in automates exporting Fusion 360 designs (STL, PNG previews, etc.) and places the results into a folder layout ready to be published alongside project source on GitHub.
+
+```text
+print/
+├── stl/   lower_part.stl, middle_part.stl, ...
+├── png/   lower_part.png, middle_part.png, ...
+└── zsb/   full.png            (assembly previews)
+```
 
 ## Features
 

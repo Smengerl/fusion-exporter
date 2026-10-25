@@ -1,1 +1,1 @@
-Fusion 360 Add-in to export parts and previews (STL/PNG) into a GitHub-ready folder structure
+Fusion 360 add-in that exports STL files and PNG previews of your design into a ready-to-commit GitHub folder structure.
