@@ -33,7 +33,7 @@ print/
 
 ## Installation
 
-1. Copy the `Auto-GitHub-Exporter` folder into Fusion 360's AddIns directory. Example:
+1. Copy the folder into Fusion 360's AddIns directory. Example:
 
    - macOS: `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns/`
 
