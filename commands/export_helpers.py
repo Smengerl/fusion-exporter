@@ -1,7 +1,7 @@
 import adsk.core
 import adsk.fusion
 from pathlib import Path
-from typing import Callable, Optional, List
+from typing import Callable, Optional, List, Set
 
 from ..apper import apper
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
@@ -107,7 +107,7 @@ def export_stl_to_file(file_name: str, occ: adsk.fusion.Occurrence):
     export_mgr.execute(opts)
 
 
-def export_full_assembly_image(file_name: str, width: int, height: int, view: ViewSettings):
+def export_full_assembly_image(file_name: str, width: int, height: int, view: ViewSettings, included: Set[str]):
     """Export a viewport snapshot of the root to an PNG file.
     """
     ao = apper.AppObjects()
@@ -123,7 +123,7 @@ def export_full_assembly_image(file_name: str, width: int, height: int, view: Vi
     occs = root.occurrences
     for i in range(occs.count):
         other = occs.item(i)
-        set_occurrence_recursive(other, lambda o: True) # Make all elements visible
+        set_occurrence_recursive(other, lambda o: o.entityToken in included) # Only what takes part in the export
     
     view.apply(viewport)
     viewport.saveAsImageFile(file_name, width, height)
@@ -239,14 +239,41 @@ def export_components(components: List[adsk.fusion.Occurrence],
         state.restore()
 
 
-def show_everything(root: adsk.fusion.Component):
+def collect_included_occurrences(root: adsk.fusion.Component,
+                                 include_referenced_components: bool,
+                                 include_flagged_components: bool) -> Set[str]:
+    """Entity tokens of all occurrences that make up the "full assembly" of the export.
+
+    Occurrences that are hidden in Fusion, referenced (unless wanted) or flagged with "_" (unless wanted)
+    are left out together with everything below them. Must be called before the export changes any visibility.
+    """
+    included: Set[str] = set()
+
+    def walk(occurrences):
+        for i in range(occurrences.count):
+            occ = occurrences.item(i)
+            if not occ.isLightBulbOn:
+                continue
+            if occ.isReferencedComponent and not include_referenced_components:
+                continue
+            if occ.name.startswith('_') and not include_flagged_components:
+                continue
+            included.add(occ.entityToken)
+            walk(occ.childOccurrences)
+
+    walk(root.occurrences)
+    return included
+
+
+def show_everything(root: adsk.fusion.Component, included: Set[str]):
+    """Make the full assembly (only the included occurrences) visible."""
     root.isJointsFolderLightBulbOn = False
     root.isOriginFolderLightBulbOn = False
     root.isSketchFolderLightBulbOn = False
     root.isBodiesFolderLightBulbOn = True
     root.isConstructionFolderLightBulbOn = False
     for i in range(root.occurrences.count):
-        set_occurrence_recursive(root.occurrences.item(i), lambda o: True)
+        set_occurrence_recursive(root.occurrences.item(i), lambda o: o.entityToken in included)
 
 
 def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occurrence],
@@ -275,10 +302,11 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
     png_exported = 0
 
     root = ao.root_comp
+    included = collect_included_occurrences(root, include_referenced_components, include_flagged_components)
 
     if not view.zoom_to_fit_each and (export_png or export_zsb or full_zsb_export):
         # One zoom level for all pictures: fit once on the whole assembly (=> true scale between pictures)
-        show_everything(root)
+        show_everything(root, included)
         view.lock_scale(ao.app.activeViewport)
 
     # Export root component if it has bodies 
@@ -295,7 +323,7 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
     # Export full ZSB if requested
     if full_zsb_export:
         full_zsb = str((zsb_path / f"{full_zsb_name}.png").resolve())
-        export_full_assembly_image(full_zsb, width, height, view)
+        export_full_assembly_image(full_zsb, width, height, view, included)
         zsb_exported += 1
 
     # Export each component to STL and PNG

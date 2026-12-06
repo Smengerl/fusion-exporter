@@ -97,8 +97,14 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
     def on_preview(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values):
         return
 
+    # Inputs of the confirmed dialog. The export itself runs in on_destroy, i.e. after the dialog has closed.
+    _pending_values = None
+
     def on_destroy(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, reason, input_values):
-        return
+        values, self._pending_values = self._pending_values, None
+        if values is None or reason != adsk.core.CommandTerminationReason.CompletedTerminationReason:
+            return
+        self._run_export(values)
 
     def on_input_changed(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs,
                          changed_input: adsk.core.CommandInput, input_values: dict):
@@ -150,8 +156,11 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         return valid
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
+        # Only remember the settings here: Fusion keeps the dialog open until this handler returns.
+        self._pending_values = _read_inputs(inputs, {})
+
+    def _run_export(self, values: dict):
         ao = apper.AppObjects()
-        values = _read_inputs(inputs, {})
 
         folder_dlg = ao.ui.createFolderDialog()
         folder_dlg.title = 'Choose Export Folder'
