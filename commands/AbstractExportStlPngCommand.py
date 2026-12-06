@@ -27,6 +27,12 @@ INCLUDE_FLAGGED_COMPONENTS_INPUT_ID = 'include_flagged_components_input_id'
 VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
+COMPONENTS_GROUP_ID = 'components_group_id'
+WHAT_GROUP_ID = 'what_group_id'
+PICTURES_GROUP_ID = 'pictures_group_id'
+FOLDERS_GROUP_ID = 'folders_group_id'
+FOLDER_GROUP_INPUT_IDS = (STL_SUB_PATH_INPUT_ID, PNG_SUB_PATH_INPUT_ID, ZSB_SUB_PATH_INPUT_ID,
+                          ROOT_COMPONENT_NAME_INPUT_ID, EXPORT_FULL_ZSB_NAME_INPUT_ID)
 
 
 def _read_inputs(inputs: adsk.core.CommandInputs, values: dict) -> dict:
@@ -49,12 +55,32 @@ def _read_inputs(inputs: adsk.core.CommandInputs, values: dict) -> dict:
     return values
 
 
+def _find_input(inputs: adsk.core.CommandInputs, input_id: str):
+    """itemById that also looks inside groups."""
+    for i in range(inputs.count):
+        item = inputs.item(i)
+        if item.id == input_id:
+            return item
+        if item.objectType == adsk.core.GroupCommandInput.classType():
+            found = _find_input(cast(adsk.core.GroupCommandInput, item).children, input_id)
+            if found:
+                return found
+    return None
+
+
+def _expand_group(inputs: adsk.core.CommandInputs, group_id: str):
+    """Open a group so that the reason for a disabled OK button is visible."""
+    group = _find_input(inputs, group_id)
+    if group:
+        cast(adsk.core.GroupCommandInput, group).isExpanded = True
+
+
 def _sub_path_pref(pref: dict, key: str, default: str) -> str:
     """Stored sub folder. Older versions stored the full path, keep only the last folder name then."""
     value = pref.get(key, default) or default
-    parts = Path(value).parts
-    if len(parts) > 2:
-        return '/' + parts[-1]
+    old_full_path_roots = (str(Path.home()), '/Users/', '/Volumes/', '/home/')
+    if value.startswith(old_full_path_roots) or (len(value) > 1 and value[1] == ':'):  # also Windows drive
+        return '/' + Path(value).name
     return value
 
 
@@ -79,7 +105,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         if changed_input.id == VISUALIZATION_INPUT_ID:
             values = _read_inputs(inputs, {})
             mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
-            preview = cast(adsk.core.ImageCommandInput, inputs.itemById(VISUALIZATION_PREVIEW_INPUT_ID))
+            preview = cast(adsk.core.ImageCommandInput, _find_input(inputs, VISUALIZATION_PREVIEW_INPUT_ID))
             if preview:
                 preview.imageFile = visualization.preview_image(mode)
 
@@ -89,11 +115,13 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
         def check_text(input_id: str, enabled: bool = True) -> bool:
             """Mark an empty text input as error. Returns True if the input is valid."""
-            text_input = cast(adsk.core.StringValueCommandInput, inputs.itemById(input_id))
+            text_input = cast(adsk.core.StringValueCommandInput, _find_input(inputs, input_id))
             value = values.get(input_id)
             valid = not enabled or (value is not None and len(value.strip()) > 0)
             if text_input:
                 text_input.isValueError = not valid
+            if not valid and input_id in FOLDER_GROUP_INPUT_IDS:
+                _expand_group(inputs, FOLDERS_GROUP_ID)
             return valid
 
         is_stl = values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
@@ -102,6 +130,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         is_full_zsb = values.get(EXPORT_FULL_ZSB_INPUT_ID, config.EXPORT_FULL_ZSB_DEFAULT_VALUE)
 
         if not (is_stl or is_png or is_zsb):
+            _expand_group(inputs, WHAT_GROUP_ID)
             return False
 
         valid = check_text(STL_SUB_PATH_INPUT_ID, is_stl)
@@ -115,6 +144,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
         sels = values.get(COMPONENTS_NAME_INPUT_ID)
         if not (sels and len(sels) > 0):
+            _expand_group(inputs, COMPONENTS_GROUP_ID)
             return False
 
         return valid
@@ -224,18 +254,23 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref: dict = app_context.get_preferences()
         inputs = command.commandInputs
 
+        # Wide enough to show the labels of the left column completely; height fits the collapsed chapters.
+        command.setDialogInitialSize(440, 340)
+
         # --- Components -------------------------------------------------------------------------
-        comp_group = inputs.addGroupCommandInput('components_group_id', 'Components')
+        comp_group = inputs.addGroupCommandInput(COMPONENTS_GROUP_ID, 'Components')
         sel = comp_group.children.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Components', 'Select components to export')
         if sel:
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
             sel.setSelectionLimits(1, 0)
             self.selectComponents(sel)
-        comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Include screws and referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
-        comp_group.children.addBoolValueInput(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, 'Include components starting with "_"', True, '', pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY])
+        ref_box = comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
+        ref_box.tooltip = 'Include screws and other referenced components'
+        flag_box = comp_group.children.addBoolValueInput(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, 'Components starting with "_"', True, '', pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY])
+        flag_box.tooltip = 'Include components whose name starts with "_"'
 
         # --- What to export ---------------------------------------------------------------------
-        what_group = inputs.addGroupCommandInput('what_group_id', 'What to export')
+        what_group = inputs.addGroupCommandInput(WHAT_GROUP_ID, 'What to export')
         what_group.children.addBoolValueInput(EXPORT_STL_INPUT_ID, 'STL files', True, '', pref[config.EXPORT_STL_KEY])
         what_group.children.addBoolValueInput(EXPORT_PNG_INPUT_ID, 'Component pictures', True, '', pref[config.EXPORT_PNG_KEY])
         zsb_box = what_group.children.addBoolValueInput(EXPORT_ZSB_INPUT_ID, 'Assembly pictures', True, '', pref[config.EXPORT_ZSB_KEY])
@@ -243,7 +278,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         what_group.children.addBoolValueInput(EXPORT_FULL_ZSB_INPUT_ID, 'Include full assembly', True, '', pref[config.EXPORT_FULL_ZSB_KEY])
 
         # --- Pictures ---------------------------------------------------------------------------
-        pic_group = inputs.addGroupCommandInput('pictures_group_id', 'Pictures')
+        pic_group = inputs.addGroupCommandInput(PICTURES_GROUP_ID, 'Pictures')
         pic_group.children.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Width', 100, 2000, 1, pref[config.IMAGE_WIDTH_KEY])
         pic_group.children.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Height', 100, 2000, 1, pref[config.IMAGE_HEIGHT_KEY])
 
@@ -262,8 +297,13 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         zoom_box.tooltip = ('Off: the whole assembly is fitted once and all pictures use this zoom, '
                             'so parts keep their relative scale.')
 
+        # All chapters start collapsed. Fusion grows/shrinks the dialog with the open groups
+        # and adds a scroll bar when it does not fit on the screen.
+        for group in (comp_group, what_group, pic_group):
+            group.isExpanded = False
+
         # --- Folders and names (collapsed) ------------------------------------------------------
-        adv_group = inputs.addGroupCommandInput('folders_group_id', 'Folders and names')
+        adv_group = inputs.addGroupCommandInput(FOLDERS_GROUP_ID, 'Folders and names')
         adv_group.isExpanded = False
         adv_group.children.addStringValueInput(STL_SUB_PATH_INPUT_ID, 'STL folder', _sub_path_pref(pref, config.STL_SUB_PATH_KEY, config.STL_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Component pictures folder', _sub_path_pref(pref, config.PNG_SUB_PATH_KEY, config.PNG_SUB_PATH_DEFAULT_VALUE))

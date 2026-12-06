@@ -116,11 +116,18 @@ class ViewState:
             self._remember_children(occ.childOccurrences)
 
     def restore(self):
+        """Best effort: every step is tried, so one failure does not block the others."""
+        def attempt(action):
+            try:
+                action()
+            except Exception:
+                pass
+
         for comp, values in self._components:
             for prop, value in zip(self._FOLDER_PROPS, values):
-                setattr(comp, prop, value)
+                attempt(lambda: setattr(comp, prop, value))
         for occ, visible in self._occurrences:
-            occ.isLightBulbOn = visible
-        self._viewport.visualStyle = self._style
+            attempt(lambda: setattr(occ, 'isLightBulbOn', visible))
+        attempt(lambda: setattr(self._viewport, 'visualStyle', self._style))
         self._camera.isSmoothTransition = False
-        self._viewport.camera = self._camera
+        attempt(lambda: setattr(self._viewport, 'camera', self._camera))
