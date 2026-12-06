@@ -124,6 +124,10 @@ def run(context):
             pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY] = config.INCLUDE_FLAGGED_COMPONENTS_DEFAULT_VALUE
         if not config.INCLUDE_REFERENCED_COMPONENTS_KEY in pref:
             pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE
+        if not config.VISUALIZATION_MODE_KEY in pref:
+            pref[config.VISUALIZATION_MODE_KEY] = config.VISUALIZATION_MODE_DEFAULT_VALUE
+        if not config.ZOOM_TO_FIT_KEY in pref:
+            pref[config.ZOOM_TO_FIT_KEY] = config.ZOOM_TO_FIT_DEFAULT_VALUE
 
         app_context.set_preferences(pref)
     

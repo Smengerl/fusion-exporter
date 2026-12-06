@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Callable, Optional, List
 
 from ..apper import apper
+from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
 
 def check_folder_validity(path: Path) -> Optional[str]:
@@ -106,7 +107,7 @@ def export_stl_to_file(file_name: str, occ: adsk.fusion.Occurrence):
     export_mgr.execute(opts)
 
 
-def export_full_assembly_image(file_name: str, width: int, height: int):
+def export_full_assembly_image(file_name: str, width: int, height: int, view: ViewSettings):
     """Export a viewport snapshot of the root to an PNG file.
     """
     ao = apper.AppObjects()
@@ -124,15 +125,11 @@ def export_full_assembly_image(file_name: str, width: int, height: int):
         other = occs.item(i)
         set_occurrence_recursive(other, lambda o: True) # Make all elements visible
     
-    # viewport.camera.isFitView = True
-    viewport.camera.isSmoothTransition = False
-    viewport.camera.viewOrientation = adsk.core.ViewOrientations.IsoTopRightViewOrientation # type: ignore[assignment]
-    viewport.camera.cameraType = adsk.core.CameraTypes.PerspectiveCameraType # type: ignore[assignment]
-    viewport.fit()
+    view.apply(viewport)
     viewport.saveAsImageFile(file_name, width, height)
 
 
-def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, height: int):
+def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, height: int, view: ViewSettings):
     """Export a viewport snapshot of the given occurrence to an PNG file.
     """
     ao = apper.AppObjects()
@@ -152,11 +149,7 @@ def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, 
 
     set_occurrence_recursive(occ, lambda o: True) # Ensure all children of occurence are also visible
 
-    # viewport.camera.isFitView = True
-    viewport.camera.isSmoothTransition = False
-    viewport.camera.viewOrientation = adsk.core.ViewOrientations.IsoTopRightViewOrientation # type: ignore[assignment]
-    viewport.camera.cameraType = adsk.core.CameraTypes.PerspectiveCameraType # type: ignore[assignment]
-    viewport.fit()
+    view.apply(viewport)
     viewport.saveAsImageFile(file_name, width, height)
 
 #    export_options = adsk.fusion.ImageExportOptions.create(file_name)
@@ -186,7 +179,7 @@ def export_root_stl_to_file(file_name: str):
     opts = export_mgr.createSTLExportOptions(root, file_name)
     export_mgr.execute(opts)
 
-def export_root_png_to_file(file_name: str, width: int, height: int):
+def export_root_png_to_file(file_name: str, width: int, height: int, view: ViewSettings):
     """Export a viewport snapshot of the given occurrence to an PNG file.
     """
     ao = apper.AppObjects()
@@ -204,11 +197,7 @@ def export_root_png_to_file(file_name: str, width: int, height: int):
         other = occs.item(i)
         set_occurrence_recursive(other, lambda o: False) # Hide all other elements
 
-    # viewport.camera.isFitView = True
-    viewport.camera.isSmoothTransition = False
-    viewport.camera.viewOrientation = adsk.core.ViewOrientations.IsoTopRightViewOrientation # type: ignore[assignment]
-    viewport.camera.cameraType = adsk.core.CameraTypes.PerspectiveCameraType # type: ignore[assignment]
-    viewport.fit()
+    view.apply(viewport)
     viewport.saveAsImageFile(file_name, width, height)
 
 #    export_options = adsk.fusion.ImageExportOptions.create(file_name)
@@ -235,8 +224,40 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       export_zsb: bool, zsb_path: Path, 
                       full_zsb_export: bool, full_zsb_name: str,
                       export_png: bool, png_path: Path, 
-                      width: int, height: int):
+                      width: int, height: int,
+                      visualization_mode: str = DEFAULT_MODE,
+                      zoom_to_fit_each: bool = True):
     ao = apper.AppObjects()
+    viewport = ao.app.activeViewport
+    state = ViewState(viewport, ao.root_comp)  # restored when the export is done
+    try:
+        _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each),
+                           components, include_referenced_components, include_flagged_components, root_name,
+                           export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
+                           export_png, png_path, width, height)
+    finally:
+        state.restore()
+
+
+def show_everything(root: adsk.fusion.Component):
+    root.isJointsFolderLightBulbOn = False
+    root.isOriginFolderLightBulbOn = False
+    root.isSketchFolderLightBulbOn = False
+    root.isBodiesFolderLightBulbOn = True
+    root.isConstructionFolderLightBulbOn = False
+    for i in range(root.occurrences.count):
+        set_occurrence_recursive(root.occurrences.item(i), lambda o: True)
+
+
+def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occurrence],
+                       include_referenced_components: bool,
+                       include_flagged_components: bool,
+                       root_name: str,
+                       export_stl: bool, stl_path: Path,
+                       export_zsb: bool, zsb_path: Path,
+                       full_zsb_export: bool, full_zsb_name: str,
+                       export_png: bool, png_path: Path,
+                       width: int, height: int):
 
     dlg = ao.ui.createProgressDialog()
     dlg.cancelButtonText = 'Cancel'
@@ -253,8 +274,14 @@ def export_components(components: List[adsk.fusion.Occurrence],
     stl_exported = 0
     png_exported = 0
 
-    # Export root component if it has bodies 
     root = ao.root_comp
+
+    if not view.zoom_to_fit_each and (export_png or export_zsb or full_zsb_export):
+        # One zoom level for all pictures: fit once on the whole assembly (=> true scale between pictures)
+        show_everything(root)
+        view.lock_scale(ao.app.activeViewport)
+
+    # Export root component if it has bodies 
     if root.bRepBodies.count > 0: 
         if export_stl:
             out_stl = str((stl_path / f"{root_name}.stl").resolve())
@@ -262,13 +289,13 @@ def export_components(components: List[adsk.fusion.Occurrence],
             stl_exported += 1
         if export_png:
             out_png = str((png_path / f"{root_name}.png").resolve())
-            export_root_png_to_file(out_png, width, height)
+            export_root_png_to_file(out_png, width, height, view)
             png_exported += 1
 
     # Export full ZSB if requested
     if full_zsb_export:
         full_zsb = str((zsb_path / f"{full_zsb_name}.png").resolve())
-        export_full_assembly_image(full_zsb, width, height)
+        export_full_assembly_image(full_zsb, width, height, view)
         zsb_exported += 1
 
     # Export each component to STL and PNG
@@ -304,13 +331,13 @@ def export_components(components: List[adsk.fusion.Occurrence],
                 stl_exported += 1
             if export_png:
                 out_png = str((png_path / f"{safe}.png").resolve())
-                export_png_to_file(out_png, occ, width, height)
+                export_png_to_file(out_png, occ, width, height, view)
                 png_exported += 1
         # If it's an assembly WITHOUT own bodies -> export only as ZSB PNG
         elif is_zsb(occ):
             if export_zsb:
                 out_zsb = str((zsb_path / f"{safe}.png").resolve())
-                export_png_to_file(out_zsb, occ, width, height)
+                export_png_to_file(out_zsb, occ, width, height, view)
                 zsb_exported += 1
 
 

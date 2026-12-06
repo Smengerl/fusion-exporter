@@ -1,10 +1,11 @@
 import adsk.core
 from pathlib import Path
 from typing import cast
-from abc import ABC, abstractmethod 
+from abc import ABC, abstractmethod
 
 from ..apper import apper
 from . import export_helpers
+from . import visualization
 from .. import app_context
 from .. import config
 
@@ -19,11 +20,43 @@ EXPORT_FULL_ZSB_NAME_INPUT_ID = 'export_full_zsb_name_input_id'
 ROOT_COMPONENT_NAME_INPUT_ID = 'root_component_name_input_id'
 EXPORT_STL_INPUT_ID = 'export_stl_filest_input_id'
 STL_SUB_PATH_INPUT_ID = 'stl_sub_path_input_id'
-FULLWIDTH_TEXTBOX_ID = 'fullWidth_textBox'
 IMAGE_WIDTH_INPUT_ID = 'image_width_input_id'
 IMAGE_HEIGHT_INPUT_ID = 'image_height_input_id'
 INCLUDE_REFERENCED_COMPONENTS_INPUT_ID = 'transparency_input_id'
 INCLUDE_FLAGGED_COMPONENTS_INPUT_ID = 'include_flagged_components_input_id'
+VISUALIZATION_INPUT_ID = 'visualization_input_id'
+VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
+ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
+
+
+def _read_inputs(inputs: adsk.core.CommandInputs, values: dict) -> dict:
+    """Collect the values of all inputs, including those nested in groups.
+
+    apper's input_values only contains top-level inputs, so everything inside a group would be missing.
+    """
+    for i in range(inputs.count):
+        item = inputs.item(i)
+        if item.objectType == adsk.core.GroupCommandInput.classType():
+            _read_inputs(cast(adsk.core.GroupCommandInput, item).children, values)
+        elif item.objectType == adsk.core.DropDownCommandInput.classType():
+            selected = cast(adsk.core.DropDownCommandInput, item).selectedItem
+            values[item.id] = selected.name if selected else None
+        elif item.objectType == adsk.core.SelectionCommandInput.classType():
+            sel = cast(adsk.core.SelectionCommandInput, item)
+            values[item.id] = [sel.selection(n).entity for n in range(sel.selectionCount)]
+        elif hasattr(item, 'value'):
+            values[item.id] = item.value  # type: ignore[attr-defined]
+    return values
+
+
+def _sub_path_pref(pref: dict, key: str, default: str) -> str:
+    """Stored sub folder. Older versions stored the full path, keep only the last folder name then."""
+    value = pref.get(key, default) or default
+    parts = Path(value).parts
+    if len(parts) > 2:
+        return '/' + parts[-1]
+    return value
+
 
 class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
     """UI command: collect inputs and delegate export work to export_helpers."""
@@ -41,53 +74,61 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
     def on_destroy(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, reason, input_values):
         return
 
+    def on_input_changed(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs,
+                         changed_input: adsk.core.CommandInput, input_values: dict):
+        if changed_input.id == VISUALIZATION_INPUT_ID:
+            values = _read_inputs(inputs, {})
+            mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
+            preview = cast(adsk.core.ImageCommandInput, inputs.itemById(VISUALIZATION_PREVIEW_INPUT_ID))
+            if preview:
+                preview.imageFile = visualization.preview_image(mode)
+
     def validate_inputs(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs,
                         args: adsk.core.ValidateInputsEventArgs, input_values: dict) -> bool:
-        # Keep existing lightweight validation: paths present when enabled, image sizes, selection
-        is_stl = input_values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
-        stl_sub = input_values.get(STL_SUB_PATH_INPUT_ID, config.STL_SUB_PATH_DEFAULT_VALUE)
-        stl_input = cast(adsk.core.StringValueCommandInput, inputs.itemById(STL_SUB_PATH_INPUT_ID))
-        stl_input.isValueError = False
-        if is_stl and (stl_sub is None or len(stl_sub.strip()) == 0):
-            stl_input.isValueError = True
+        values = _read_inputs(inputs, {})
 
-        is_png = input_values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)
-        png_sub = input_values.get(PNG_SUB_PATH_INPUT_ID, config.PNG_SUB_PATH_DEFAULT_VALUE)
-        png_input = cast(adsk.core.StringValueCommandInput, inputs.itemById(PNG_SUB_PATH_INPUT_ID))
-        png_input.isValueError = False
-        if is_png and (png_sub is None or len(png_sub.strip()) == 0):
-            png_input.isValueError = True
+        def check_text(input_id: str, enabled: bool = True) -> bool:
+            """Mark an empty text input as error. Returns True if the input is valid."""
+            text_input = cast(adsk.core.StringValueCommandInput, inputs.itemById(input_id))
+            value = values.get(input_id)
+            valid = not enabled or (value is not None and len(value.strip()) > 0)
+            if text_input:
+                text_input.isValueError = not valid
+            return valid
 
-        if not (is_png or is_stl or is_): 
-            return False
-        
+        is_stl = values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
+        is_png = values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)
+        is_zsb = values.get(EXPORT_ZSB_INPUT_ID, config.EXPORT_ZSB_DEFAULT_VALUE)
+        is_full_zsb = values.get(EXPORT_FULL_ZSB_INPUT_ID, config.EXPORT_FULL_ZSB_DEFAULT_VALUE)
 
-        root_name = input_values.get(ROOT_COMPONENT_NAME_INPUT_ID, config.ROOT_COMPONENT_NAME_DEFAULT_VALUE)
-        root_name_input = cast(adsk.core.StringValueCommandInput, inputs.itemById(ROOT_COMPONENT_NAME_INPUT_ID))
-        root_name_input.isValueError = False
-        if root_name is None or len(root_name.strip()) == 0: # Error if not specified
-            root_name_input.isValueError = True
-
-
-
-        w = input_values.get(IMAGE_WIDTH_INPUT_ID, None)
-        h = input_values.get(IMAGE_HEIGHT_INPUT_ID, None)
-        if w is None or h is None:
+        if not (is_stl or is_png or is_zsb):
             return False
 
-        sels = input_values.get(COMPONENTS_NAME_INPUT_ID, None)
+        valid = check_text(STL_SUB_PATH_INPUT_ID, is_stl)
+        valid = check_text(PNG_SUB_PATH_INPUT_ID, is_png) and valid
+        valid = check_text(ZSB_SUB_PATH_INPUT_ID, is_zsb or is_full_zsb) and valid
+        valid = check_text(EXPORT_FULL_ZSB_NAME_INPUT_ID, is_full_zsb) and valid
+        valid = check_text(ROOT_COMPONENT_NAME_INPUT_ID) and valid
+
+        if values.get(IMAGE_WIDTH_INPUT_ID) is None or values.get(IMAGE_HEIGHT_INPUT_ID) is None:
+            return False
+
+        sels = values.get(COMPONENTS_NAME_INPUT_ID)
         if not (sels and len(sels) > 0):
             return False
 
-        return not (png_input.isValueError or stl_input.isValueError)
+        return valid
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
         ao = apper.AppObjects()
+        values = _read_inputs(inputs, {})
 
         folder_dlg = ao.ui.createFolderDialog()
         folder_dlg.title = 'Choose Export Folder'
         folder_dlg.initialDirectory = str(Path.home())
         result = folder_dlg.showDialog()
+        if result != adsk.core.DialogResults.DialogOK:
+            return
 
         base = Path(folder_dlg.folder)
         err = export_helpers.check_folder_validity(base)
@@ -95,8 +136,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox(f'Invalid base folder: {base} - {err}')  # type: ignore
             return
 
-        export_png = input_values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)
-        png_sub = input_values.get(PNG_SUB_PATH_INPUT_ID, config.PNG_SUB_PATH_DEFAULT_VALUE)
+        export_png = values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)
+        png_sub = values.get(PNG_SUB_PATH_INPUT_ID, config.PNG_SUB_PATH_DEFAULT_VALUE)
         png_path = (base / png_sub.lstrip('/')) if export_png else base
         if export_png:
             err = export_helpers.check_folder_validity(png_path)
@@ -104,20 +145,19 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
                 ao.ui.messageBox(f'Invalid PNG folder: {png_path} - {err}')  # type: ignore
                 return
 
-        export_zsb = input_values.get(EXPORT_ZSB_INPUT_ID, config.EXPORT_ZSB_DEFAULT_VALUE)
-        zsb_sub = input_values.get(ZSB_SUB_PATH_INPUT_ID, config.ZSB_SUB_PATH_DEFAULT_VALUE)
-        zsb_path = (base / zsb_sub.lstrip('/')) if export_zsb else base
-        if export_zsb:
+        export_zsb = values.get(EXPORT_ZSB_INPUT_ID, config.EXPORT_ZSB_DEFAULT_VALUE)
+        full_zsb_export = values.get(EXPORT_FULL_ZSB_INPUT_ID, config.EXPORT_FULL_ZSB_DEFAULT_VALUE)
+        full_zsb_name = values.get(EXPORT_FULL_ZSB_NAME_INPUT_ID, config.EXPORT_FULL_ZSB_NAME_DEFAULT_VALUE)
+        zsb_sub = values.get(ZSB_SUB_PATH_INPUT_ID, config.ZSB_SUB_PATH_DEFAULT_VALUE)
+        zsb_path = (base / zsb_sub.lstrip('/')) if (export_zsb or full_zsb_export) else base
+        if export_zsb or full_zsb_export:
             err = export_helpers.check_folder_validity(zsb_path)
             if err:
                 ao.ui.messageBox(f'Invalid ZSB folder: {zsb_path} - {err}')  # type: ignore
                 return
-            
-        full_zsb_export = input_values.get(EXPORT_FULL_ZSB_INPUT_ID, config.EXPORT_FULL_ZSB_DEFAULT_VALUE)
-        full_zsb_name = input_values.get(EXPORT_FULL_ZSB_NAME_INPUT_ID, config.EXPORT_FULL_ZSB_NAME_DEFAULT_VALUE)
 
-        export_stl = input_values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
-        stl_sub = input_values.get(STL_SUB_PATH_INPUT_ID, config.STL_SUB_PATH_DEFAULT_VALUE)
+        export_stl = values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
+        stl_sub = values.get(STL_SUB_PATH_INPUT_ID, config.STL_SUB_PATH_DEFAULT_VALUE)
         stl_path = (base / stl_sub.lstrip('/')) if export_stl else base
         if export_stl:
             err = export_helpers.check_folder_validity(stl_path)
@@ -125,17 +165,17 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
                 ao.ui.messageBox(f'Invalid STL folder: {stl_path} -  {err}')  # type: ignore
                 return
 
-        width = input_values.get(IMAGE_WIDTH_INPUT_ID, config.IMAGE_WIDTH_DEFAULT_VALUE)
-        height = input_values.get(IMAGE_HEIGHT_INPUT_ID, config.IMAGE_HEIGHT_DEFAULT_VALUE)
+        width = values.get(IMAGE_WIDTH_INPUT_ID, config.IMAGE_WIDTH_DEFAULT_VALUE)
+        height = values.get(IMAGE_HEIGHT_INPUT_ID, config.IMAGE_HEIGHT_DEFAULT_VALUE)
         if width is None or height is None:
             ao.ui.messageBox('Image size not specified')  # type: ignore
             return
 
-        components: adsk.core.Occurence = input_values.get(COMPONENTS_NAME_INPUT_ID)
-        if components is None:
+        components = values.get(COMPONENTS_NAME_INPUT_ID)
+        if not components:
             ao.ui.messageBox('No components selected')  # type: ignore
             return
-        
+
         try:
             w = int(width)
             h = int(height)
@@ -143,80 +183,90 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox('Invalid image size values')  # type: ignore
             return
 
-        include_referenced_components = input_values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE)
-        if not isinstance(include_referenced_components, bool):
-            ao.ui.messageBox(f'Invalid option to include referenced components: {include_referenced_components}: {type(include_referenced_components).__name__}')  # type: ignore
-            return
-        include_flagged_components = input_values.get(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, config.INCLUDE_FLAGGED_COMPONENTS_DEFAULT_VALUE)
-        if not isinstance(include_flagged_components, bool):
-            ao.ui.messageBox(f'Invalid option to include flagged components {include_flagged_components}: {type(include_flagged_components).__name__}')  # type: ignore
-            return
-        
-        root_name = input_values.get(ROOT_COMPONENT_NAME_INPUT_ID, config.ROOT_COMPONENT_NAME_DEFAULT_VALUE)
- 
+        include_referenced_components = bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE))
+        include_flagged_components = bool(values.get(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, config.INCLUDE_FLAGGED_COMPONENTS_DEFAULT_VALUE))
+        root_name = values.get(ROOT_COMPONENT_NAME_INPUT_ID, config.ROOT_COMPONENT_NAME_DEFAULT_VALUE)
+        mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
+        zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
 
-        # Save preferences for next time
+        # Save preferences for next time (sub folders, not full paths)
         pref = app_context.get_preferences()
         pref[config.EXPORT_STL_KEY] = export_stl
-        pref[config.STL_SUB_PATH_KEY] = stl_path
+        pref[config.STL_SUB_PATH_KEY] = stl_sub
         pref[config.EXPORT_ZSB_KEY] = export_zsb
-        pref[config.ZSB_SUB_PATH_KEY] = zsb_path
+        pref[config.ZSB_SUB_PATH_KEY] = zsb_sub
         pref[config.EXPORT_FULL_ZSB_KEY] = full_zsb_export
         pref[config.EXPORT_FULL_ZSB_NAME_KEY] = full_zsb_name
         pref[config.EXPORT_PNG_KEY] = export_png
-        pref[config.PNG_SUB_PATH_KEY] = png_path
+        pref[config.PNG_SUB_PATH_KEY] = png_sub
         pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = include_referenced_components
         pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY] = include_flagged_components
         pref[config.IMAGE_WIDTH_KEY] = w
         pref[config.IMAGE_HEIGHT_KEY] = h
         pref[config.ROOT_COMPONENT_NAME_KEY] = root_name
+        pref[config.VISUALIZATION_MODE_KEY] = mode
+        pref[config.ZOOM_TO_FIT_KEY] = zoom_to_fit
 
         # Delegate actual export logic to helper module
         export_helpers.export_components(
-            components, 
+            components,
             include_referenced_components, include_flagged_components,
             root_name,
-            export_stl, stl_path, 
-            export_zsb, zsb_path, 
+            export_stl, stl_path,
+            export_zsb, zsb_path,
             full_zsb_export, full_zsb_name,
-            export_png, png_path, 
-            w, h)
-
-
+            export_png, png_path,
+            w, h,
+            mode, zoom_to_fit)
 
 
     def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
-        ao = apper.AppObjects()
+        pref: dict = app_context.get_preferences()
+        inputs = command.commandInputs
 
-        sel = inputs.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Components', 'Select components to export')
+        # --- Components -------------------------------------------------------------------------
+        comp_group = inputs.addGroupCommandInput('components_group_id', 'Components')
+        sel = comp_group.children.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Components', 'Select components to export')
         if sel:
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
             sel.setSelectionLimits(1, 0)
             self.selectComponents(sel)
+        comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Include screws and referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
+        comp_group.children.addBoolValueInput(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, 'Include components starting with "_"', True, '', pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY])
 
-        pref: dict = app_context.get_preferences()
-            
-        inputs = command.commandInputs
+        # --- What to export ---------------------------------------------------------------------
+        what_group = inputs.addGroupCommandInput('what_group_id', 'What to export')
+        what_group.children.addBoolValueInput(EXPORT_STL_INPUT_ID, 'STL files', True, '', pref[config.EXPORT_STL_KEY])
+        what_group.children.addBoolValueInput(EXPORT_PNG_INPUT_ID, 'Component pictures', True, '', pref[config.EXPORT_PNG_KEY])
+        zsb_box = what_group.children.addBoolValueInput(EXPORT_ZSB_INPUT_ID, 'Assembly pictures', True, '', pref[config.EXPORT_ZSB_KEY])
+        zsb_box.tooltip = 'Pictures of components that contain further components'
+        what_group.children.addBoolValueInput(EXPORT_FULL_ZSB_INPUT_ID, 'Include full assembly', True, '', pref[config.EXPORT_FULL_ZSB_KEY])
 
-        inputs.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Include screws and referenced components:', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
-        inputs.addBoolValueInput(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, 'Include "_*" components:', True, '', pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY])
+        # --- Pictures ---------------------------------------------------------------------------
+        pic_group = inputs.addGroupCommandInput('pictures_group_id', 'Pictures')
+        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Width', 100, 2000, 1, pref[config.IMAGE_WIDTH_KEY])
+        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Height', 100, 2000, 1, pref[config.IMAGE_HEIGHT_KEY])
 
-        inputs.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Picture width:', 100, 2000, 1, pref[config.IMAGE_WIDTH_KEY])
-        inputs.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Picture height:', 100, 2000, 1, pref[config.IMAGE_HEIGHT_KEY])
-        inputs.addStringValueInput(ROOT_COMPONENT_NAME_INPUT_ID, 'Root compoent name:', pref[config.ROOT_COMPONENT_NAME_KEY])
+        mode = pref.get(config.VISUALIZATION_MODE_KEY, visualization.DEFAULT_MODE)
+        if mode not in visualization.MODE_LABELS:
+            mode = visualization.DEFAULT_MODE
+        dropdown = pic_group.children.addDropDownCommandInput(
+            VISUALIZATION_INPUT_ID, 'Visualization', adsk.core.DropDownStyles.TextListDropDownStyle)
+        dropdown.tooltip = ('Look of the exported pictures. The design grid and ground shadows '
+                            'cannot be controlled by add-ins and keep your Fusion settings.')
+        for key, label in visualization.MODE_LABELS.items():
+            dropdown.listItems.add(label, key == mode)
+        pic_group.children.addImageCommandInput(VISUALIZATION_PREVIEW_INPUT_ID, '', visualization.preview_image(mode))
 
-        stl_group = inputs.addGroupCommandInput('stl_group_id', 'Component STL Export')
-        stl_group.children.addBoolValueInput(EXPORT_STL_INPUT_ID, 'Export STLs', True, '', pref[config.EXPORT_STL_KEY])
-        stl_group.children.addStringValueInput(STL_SUB_PATH_INPUT_ID, 'Subfolder:', pref[config.STL_SUB_PATH_KEY])
+        zoom_box = pic_group.children.addBoolValueInput(ZOOM_TO_FIT_INPUT_ID, 'Zoom to fit for every picture', True, '', pref[config.ZOOM_TO_FIT_KEY])
+        zoom_box.tooltip = ('Off: the whole assembly is fitted once and all pictures use this zoom, '
+                            'so parts keep their relative scale.')
 
-        zsb_group = inputs.addGroupCommandInput('zsb_group_id', 'Assembly pictures (PNG) = Components containing further compoenents')
-        zsb_group.children.addBoolValueInput(EXPORT_ZSB_INPUT_ID, 'Export assembly pictures:', True, '', pref[config.EXPORT_ZSB_KEY])
-        zsb_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Subfolder:', pref[config.ZSB_SUB_PATH_KEY])
-        zsb_group.children.addBoolValueInput(EXPORT_FULL_ZSB_INPUT_ID, 'Include export of full assembly', True, '', pref[config.EXPORT_FULL_ZSB_KEY])
-        zsb_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name:', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
-
-        png_group = inputs.addGroupCommandInput('png_group_id', 'Component pictures (PNG)')
-        png_group.children.addBoolValueInput(EXPORT_PNG_INPUT_ID, 'Export component pictures', True, '', pref[config.EXPORT_PNG_KEY])
-        png_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Subfolder:', pref[config.PNG_SUB_PATH_KEY])
-        
-
+        # --- Folders and names (collapsed) ------------------------------------------------------
+        adv_group = inputs.addGroupCommandInput('folders_group_id', 'Folders and names')
+        adv_group.isExpanded = False
+        adv_group.children.addStringValueInput(STL_SUB_PATH_INPUT_ID, 'STL folder', _sub_path_pref(pref, config.STL_SUB_PATH_KEY, config.STL_SUB_PATH_DEFAULT_VALUE))
+        adv_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Component pictures folder', _sub_path_pref(pref, config.PNG_SUB_PATH_KEY, config.PNG_SUB_PATH_DEFAULT_VALUE))
+        adv_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Assembly pictures folder', _sub_path_pref(pref, config.ZSB_SUB_PATH_KEY, config.ZSB_SUB_PATH_DEFAULT_VALUE))
+        adv_group.children.addStringValueInput(ROOT_COMPONENT_NAME_INPUT_ID, 'Root component name', pref[config.ROOT_COMPONENT_NAME_KEY])
+        adv_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
