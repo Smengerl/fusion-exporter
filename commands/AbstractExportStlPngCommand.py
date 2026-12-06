@@ -282,9 +282,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pic_group.children.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Width', 100, 2000, 1, pref[config.IMAGE_WIDTH_KEY])
         pic_group.children.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Height', 100, 2000, 1, pref[config.IMAGE_HEIGHT_KEY])
 
-        mode = pref.get(config.VISUALIZATION_MODE_KEY, visualization.DEFAULT_MODE)
-        if mode not in visualization.MODE_LABELS:
-            mode = visualization.DEFAULT_MODE
+        mode = visualization.normalize_mode(pref.get(config.VISUALIZATION_MODE_KEY))
         dropdown = pic_group.children.addDropDownCommandInput(
             VISUALIZATION_INPUT_ID, 'Visualization', adsk.core.DropDownStyles.TextListDropDownStyle)
         dropdown.tooltip = ('Look of the exported pictures. The design grid and ground shadows '

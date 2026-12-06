@@ -9,7 +9,7 @@ from .. import config
 
 # Mode keys (stored in the preferences)
 MODE_CURRENT = 'current'
-MODE_LINE_HIDDEN = 'line_hidden'
+MODE_LINE_DRAWING = 'line_drawing'
 MODE_SHADED_EDGES = 'shaded_edges'
 MODE_WIREFRAME = 'wireframe'
 MODE_SHADED_PERSPECTIVE = 'shaded_perspective'
@@ -17,7 +17,7 @@ MODE_SHADED_PERSPECTIVE = 'shaded_perspective'
 # key -> dropdown label. Order = order in the dropdown.
 MODE_LABELS = {
     MODE_CURRENT: 'Current Fusion settings',
-    MODE_LINE_HIDDEN: 'Line drawing, hidden edges',
+    MODE_LINE_DRAWING: 'Line drawing, visible edges',
     MODE_SHADED_EDGES: 'Shaded, visible edges',
     MODE_WIREFRAME: 'Wireframe',
     MODE_SHADED_PERSPECTIVE: 'Shaded, perspective',
@@ -25,7 +25,15 @@ MODE_LABELS = {
 
 DEFAULT_MODE = MODE_CURRENT
 
+# Keys stored by earlier versions
+LEGACY_MODES = {'line_hidden': MODE_LINE_DRAWING}
+
 _IMAGE_DIR = os.path.join(config.app_path, 'commands', 'resources', 'visualization')
+
+
+def normalize_mode(mode: Optional[str]) -> str:
+    mode = LEGACY_MODES.get(mode, mode)
+    return mode if mode in MODE_LABELS else DEFAULT_MODE
 
 
 def mode_from_label(label: Optional[str]) -> str:
@@ -48,7 +56,7 @@ def _style_and_camera(mode: str):
     vs = adsk.core.VisualStyles
     ct = adsk.core.CameraTypes
     return {
-        MODE_LINE_HIDDEN: (vs.WireframeWithHiddenEdgesVisualStyle, ct.OrthographicCameraType),
+        MODE_LINE_DRAWING: (vs.WireframeWithVisibleEdgesOnlyVisualStyle, ct.OrthographicCameraType),
         MODE_SHADED_EDGES: (vs.ShadedWithVisibleEdgesOnlyVisualStyle, ct.OrthographicCameraType),
         MODE_WIREFRAME: (vs.WireframeVisualStyle, ct.OrthographicCameraType),
         MODE_SHADED_PERSPECTIVE: (vs.ShadedVisualStyle, ct.PerspectiveCameraType),

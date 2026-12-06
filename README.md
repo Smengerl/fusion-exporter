@@ -79,7 +79,7 @@ After starting an export you can adjust options such as:
 - Exclude referenced components (for example screws) from export
 - Set image dimensions for preview exports
 - Define a name for the root if this contains bodies to export
-- Choose the **visualization** of the pictures: your current Fusion settings, or a predefined mode (line drawing with hidden edges, shaded with visible edges, wireframe, shaded with perspective camera). Modes other than "current" use an orthographic camera, except the perspective one.
+- Choose the **visualization** of the pictures: your current Fusion settings, or a predefined mode (line drawing with visible edges only, shaded with visible edges, wireframe, shaded with perspective camera). Modes other than "current" use an orthographic camera, except the perspective one.
 - Switch **Zoom to fit for every picture** off to fit the whole assembly once and render all pictures at that zoom, so parts keep their relative scale.
 - Folders and file names are in the collapsed group "Folders and names".
 
