@@ -58,7 +58,7 @@ print/
 1. Open the design you want to export in Fusion 360.
 2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar).
 3. Choose whether to export all components or only the currently visible components. You can adjust the selection in the following steps.
-4. Follow the prompts to pick export targets and an output folder.
+4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
 <img src="./images/toolbar_integration.png" height="200" />
 The buttons to start the export in the quick access toolbar and the Add-In menu.
@@ -73,23 +73,45 @@ The exporter creates a repository-ready structure with exported binaries and pre
 
 ### Options
 
-After starting an export you can adjust options such as:
+The export dialog has four chapters, all collapsed at first. Settings are saved automatically when an export is started.
 
-- Skip components whose name starts with `_` (useful for clones or mirrored parts)
-- Exclude referenced components (for example screws) from export
-- Set image dimensions for preview exports
-- Define a name for the root if this contains bodies to export
-- Choose the **visualization** of the pictures: your current Fusion settings, or a predefined mode (line drawing with visible edges only, shaded with visible edges, wireframe, shaded with perspective camera). Modes other than "current" use an orthographic camera, except the perspective one.
-- Switch **Zoom to fit for every picture** off to fit the whole assembly once and render all pictures at that zoom, so parts keep their relative scale.
-- The full assembly picture and the fixed zoom only use components that take part in the export: hidden components, referenced components and `_` components are left out unless you include them.
-- Tick **Transparent background** to export the pictures without background (PNG with alpha channel). Line drawing and wireframe have no filled faces, so they are see-through as well; use "Shaded, visible edges" for filled shapes.
-- Folders and file names are in the collapsed group "Folders and names".
+**Components**
 
-The design grid and ground shadows cannot be controlled through Fusion's API, so they keep your current Fusion settings. After the export, visibility, visual style and camera are restored.
+| Option | Description |
+| --- | --- |
+| Components | The components to export. Preselected: all components ("Export all") or the visible top-level ones ("Export visible"). |
+| Referenced components | Also export referenced components, for example screws. Off by default. |
+| Components starting with `_` | Also export components whose name starts with `_` (useful for clones or mirrored parts). Off by default. |
 
-All these settings are saved automatically when an export is started.
+**What to export**
 
-Screenshot of the configuration dialog:
+| Option | Description |
+| --- | --- |
+| STL files | One `.stl` per component that contains bodies. |
+| Component pictures | One PNG per component that contains bodies. |
+| Assembly pictures | One PNG per component that only contains further components. |
+| Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden, referenced and `_` components are left out unless you include them. |
+
+**Pictures**
+
+| Option | Description |
+| --- | --- |
+| Width / Height | Picture size in pixels (100 to 8000). |
+| Visualization | *Current Fusion settings*, or a predefined mode with a preview picture: *Line drawing, visible edges*, *Shaded, visible edges*, *Wireframe* (all with orthographic camera) and *Shaded, perspective*. |
+| Zoom to fit for every picture | On: every picture is fitted on its own. Off: the full assembly is fitted once and all pictures use this zoom, so parts keep their relative scale. |
+| Transparent background | PNGs with alpha channel. Line drawing and wireframe have no filled faces and are see-through as well; use *Shaded, visible edges* for filled shapes. |
+
+**Folders and names**
+
+| Option | Description |
+| --- | --- |
+| STL folder, Component pictures folder, Assembly pictures folder | Sub folders below the export folder (defaults `/stl`, `/png`, `/zsb`). |
+| Root component name | File name used if the root component itself contains bodies. |
+| Full assembly name | File name of the full assembly picture. |
+
+After pressing OK you choose the export folder. The design grid and ground shadows cannot be controlled through Fusion's API, so they keep your current Fusion settings. After the export, visibility, visual style and camera are restored.
+
+Screenshot of the configuration dialog (older layout, without the chapters):
 
 <img src="./images/exporter_options.png" height="500" />
 
