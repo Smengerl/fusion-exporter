@@ -308,7 +308,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
                             'so parts keep their relative scale.')
 
         transparent_box = pic_group.children.addBoolValueInput(TRANSPARENT_INPUT_ID, 'Transparent background', True, '', pref[config.TRANSPARENT_BACKGROUND_KEY])
-        transparent_box.tooltip = 'Export the pictures without background (PNG with alpha channel).'
+        transparent_box.tooltip = ('Export the pictures without background (PNG with alpha channel). '
+                                   'Line drawing and wireframe have no filled faces; use "Shaded, visible edges" for filled shapes.')
 
         # All chapters start collapsed. Fusion grows/shrinks the dialog with the open groups
         # and adds a scroll bar when it does not fit on the screen.
