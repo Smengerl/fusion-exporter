@@ -7,6 +7,7 @@
 Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commit GitHub folder: one STL and one preview image per component, plus assembly previews.
 
 ## Table of Contents
+
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -33,12 +34,24 @@ print/
 
 ## Installation
 
-1. Copy the folder into Fusion 360's AddIns directory. Example:
+1. Clone the repository **with submodules**. The `apper` library is a git submodule; without it the add-in fails with `cannot import name 'apper'`.
+
+   ```bash
+   git clone --recursive https://github.com/Smengerl/fusion-exporter
+   ```
+
+   Already cloned without `--recursive`? Run:
+
+   ```bash
+   git submodule update --init --recursive
+   ```
+
+   Cloning directly into Fusion's AddIns directory is the easiest option:
 
    - macOS: `~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns/`
 
-2. Start Fusion 360 and enable the add-in from the Add-Ins menu.
-
+2. Start Fusion 360 and open the Add-Ins dialog. If you cloned somewhere else, add the folder manually via the green "+" next to "My Add-Ins".
+3. Select **AutoExporter** and click **Run** to enable it.
 
 ## Usage
 
@@ -51,6 +64,7 @@ print/
 The buttons to start the export in the quick access toolbar and the Add-In menu.
 
 ### Output
+
 The exporter creates a repository-ready structure with exported binaries and preview images:
 
 - A folder containing one `.stl` file per exported component that contains bodies
@@ -72,7 +86,6 @@ Screenshot of the configuration dialog:
 
 <img src="./images/exporter_options.png" height="500" />
 
-
 ## Requirements
 
 - Autodesk Fusion 360 (tested on versions current at development time)
@@ -86,7 +99,7 @@ This add-in uses Fusion 360's Python API and should work on platforms where Fusi
 
 To develop or extend the add-in:
 
-1. Clone the repository into your Fusion 360 AddIns folder.
+1. Clone the repository (with `--recursive`) into your Fusion 360 AddIns folder.
 2. Edit the Python scripts with your preferred editor.
 3. Restart Fusion 360 or reload the add-in to apply changes.
 
@@ -95,11 +108,11 @@ See `CONTRIBUTING.md` for details and follow the `CODE_OF_CONDUCT.md` when contr
 
 ## License
 
-This project is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0) — see `LICENSE.txt` for details or visit http://creativecommons.org/licenses/by-sa/4.0/
+This project is licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0) — see `LICENSE.txt` for details or visit <http://creativecommons.org/licenses/by-sa/4.0/>
 
 ## Authors
 
-- Simon Gerlach — https://github.com/Smenger
+- Simon Gerlach — <https://github.com/Smenger>
 
 ---
 
