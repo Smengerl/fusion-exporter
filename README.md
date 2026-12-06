@@ -83,6 +83,8 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Referenced components | Also export referenced components, for example screws. Off by default. |
 | Components starting with `_` | Also export components whose name starts with `_` (useful for clones or mirrored parts). Off by default. |
 
+<img src="./images/dialog_components.png" alt="Components chapter" width="380" />
+
 **What to export**
 
 | Option | Description |
@@ -91,6 +93,8 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Component pictures | One PNG per component that contains bodies. |
 | Assembly pictures | One PNG per component that only contains further components. |
 | Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden, referenced and `_` components are left out unless you include them. |
+
+<img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
 
 **Pictures**
 
@@ -101,6 +105,8 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Zoom to fit for every picture | On: every picture is fitted on its own. Off: the full assembly is fitted once and all pictures use this zoom, so parts keep their relative scale. |
 | Transparent background | PNGs with alpha channel. Line drawing and wireframe have no filled faces and are see-through as well; use *Shaded, visible edges* for filled shapes. |
 
+<img src="./images/dialog_pictures.png" alt="Pictures chapter" width="380" />
+
 **Folders and names**
 
 | Option | Description |
@@ -109,11 +115,9 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Root component name | File name used if the root component itself contains bodies. |
 | Full assembly name | File name of the full assembly picture. |
 
+<img src="./images/dialog_folders.png" alt="Folders and names chapter" width="380" />
+
 After pressing OK you choose the export folder. The design grid and ground shadows cannot be controlled through Fusion's API, so they keep your current Fusion settings. After the export, visibility, visual style and camera are restored.
-
-Screenshot of the configuration dialog (older layout, without the chapters):
-
-<img src="./images/exporter_options.png" height="500" />
 
 ## Requirements
 
