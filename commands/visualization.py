@@ -66,9 +66,10 @@ def _style_and_camera(mode: str):
 class ViewSettings:
     """How pictures are rendered: visualization mode and zoom behaviour."""
 
-    def __init__(self, mode: str, zoom_to_fit_each: bool):
+    def __init__(self, mode: str, zoom_to_fit_each: bool, transparent_background: bool = False):
         self.mode = mode
         self.zoom_to_fit_each = zoom_to_fit_each
+        self.transparent_background = transparent_background
         self._locked_camera: Optional[adsk.core.Camera] = None
 
     def _configure(self, viewport: adsk.core.Viewport):
@@ -82,6 +83,14 @@ class ViewSettings:
         if camera_type is not None:
             cam.cameraType = camera_type  # type: ignore[assignment]
         viewport.camera = cam
+
+    def save_image(self, viewport: adsk.core.Viewport, file_name: str, width: int, height: int):
+        """Render the viewport to a PNG file."""
+        options = adsk.core.SaveImageFileOptions.create(file_name)
+        options.width = width
+        options.height = height
+        options.isBackgroundTransparent = self.transparent_background
+        viewport.saveAsImageFileWithOptions(options)
 
     def lock_scale(self, viewport: adsk.core.Viewport):
         """Fit once on what is currently visible and reuse this camera for all pictures."""

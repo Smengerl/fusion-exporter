@@ -82,6 +82,7 @@ After starting an export you can adjust options such as:
 - Choose the **visualization** of the pictures: your current Fusion settings, or a predefined mode (line drawing with visible edges only, shaded with visible edges, wireframe, shaded with perspective camera). Modes other than "current" use an orthographic camera, except the perspective one.
 - Switch **Zoom to fit for every picture** off to fit the whole assembly once and render all pictures at that zoom, so parts keep their relative scale.
 - The full assembly picture and the fixed zoom only use components that take part in the export: hidden components, referenced components and `_` components are left out unless you include them.
+- Tick **Transparent background** to export the pictures without background (PNG with alpha channel).
 - Folders and file names are in the collapsed group "Folders and names".
 
 The design grid and ground shadows cannot be controlled through Fusion's API, so they keep your current Fusion settings. After the export, visibility, visual style and camera are restored.

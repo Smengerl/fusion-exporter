@@ -126,7 +126,7 @@ def export_full_assembly_image(file_name: str, width: int, height: int, view: Vi
         set_occurrence_recursive(other, lambda o: o.entityToken in included) # Only what takes part in the export
     
     view.apply(viewport)
-    viewport.saveAsImageFile(file_name, width, height)
+    view.save_image(viewport, file_name, width, height)
 
 
 def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, height: int, view: ViewSettings):
@@ -150,7 +150,7 @@ def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, 
     set_occurrence_recursive(occ, lambda o: True) # Ensure all children of occurence are also visible
 
     view.apply(viewport)
-    viewport.saveAsImageFile(file_name, width, height)
+    view.save_image(viewport, file_name, width, height)
 
 #    export_options = adsk.fusion.ImageExportOptions.create(file_name)
 #    export_options.width = width
@@ -198,7 +198,7 @@ def export_root_png_to_file(file_name: str, width: int, height: int, view: ViewS
         set_occurrence_recursive(other, lambda o: False) # Hide all other elements
 
     view.apply(viewport)
-    viewport.saveAsImageFile(file_name, width, height)
+    view.save_image(viewport, file_name, width, height)
 
 #    export_options = adsk.fusion.ImageExportOptions.create(file_name)
 #    export_options.width = width
@@ -226,12 +226,13 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       export_png: bool, png_path: Path, 
                       width: int, height: int,
                       visualization_mode: str = DEFAULT_MODE,
-                      zoom_to_fit_each: bool = True):
+                      zoom_to_fit_each: bool = True,
+                      transparent_background: bool = False):
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
     state = ViewState(viewport, ao.root_comp)  # restored when the export is done
     try:
-        _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each),
+        _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
                            components, include_referenced_components, include_flagged_components, root_name,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
                            export_png, png_path, width, height)

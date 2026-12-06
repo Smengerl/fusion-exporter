@@ -27,6 +27,7 @@ INCLUDE_FLAGGED_COMPONENTS_INPUT_ID = 'include_flagged_components_input_id'
 VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
+TRANSPARENT_INPUT_ID = 'transparent_background_input_id'
 COMPONENTS_GROUP_ID = 'components_group_id'
 WHAT_GROUP_ID = 'what_group_id'
 PICTURES_GROUP_ID = 'pictures_group_id'
@@ -227,6 +228,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         root_name = values.get(ROOT_COMPONENT_NAME_INPUT_ID, config.ROOT_COMPONENT_NAME_DEFAULT_VALUE)
         mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
         zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
+        transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
 
         # Save preferences for next time (sub folders, not full paths)
         pref = app_context.get_preferences()
@@ -245,6 +247,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.ROOT_COMPONENT_NAME_KEY] = root_name
         pref[config.VISUALIZATION_MODE_KEY] = mode
         pref[config.ZOOM_TO_FIT_KEY] = zoom_to_fit
+        pref[config.TRANSPARENT_BACKGROUND_KEY] = transparent
 
         # Delegate actual export logic to helper module
         export_helpers.export_components(
@@ -256,7 +259,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             full_zsb_export, full_zsb_name,
             export_png, png_path,
             w, h,
-            mode, zoom_to_fit)
+            mode, zoom_to_fit, transparent)
 
 
     def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
@@ -288,8 +291,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
         # --- Pictures ---------------------------------------------------------------------------
         pic_group = inputs.addGroupCommandInput(PICTURES_GROUP_ID, 'Pictures')
-        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Width', 100, 2000, 1, pref[config.IMAGE_WIDTH_KEY])
-        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Height', 100, 2000, 1, pref[config.IMAGE_HEIGHT_KEY])
+        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_WIDTH_INPUT_ID, 'Width', 100, config.IMAGE_MAX_SIZE, 1, pref[config.IMAGE_WIDTH_KEY])
+        pic_group.children.addIntegerSpinnerCommandInput(IMAGE_HEIGHT_INPUT_ID, 'Height', 100, config.IMAGE_MAX_SIZE, 1, pref[config.IMAGE_HEIGHT_KEY])
 
         mode = visualization.normalize_mode(pref.get(config.VISUALIZATION_MODE_KEY))
         dropdown = pic_group.children.addDropDownCommandInput(
@@ -303,6 +306,9 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         zoom_box = pic_group.children.addBoolValueInput(ZOOM_TO_FIT_INPUT_ID, 'Zoom to fit for every picture', True, '', pref[config.ZOOM_TO_FIT_KEY])
         zoom_box.tooltip = ('Off: the whole assembly is fitted once and all pictures use this zoom, '
                             'so parts keep their relative scale.')
+
+        transparent_box = pic_group.children.addBoolValueInput(TRANSPARENT_INPUT_ID, 'Transparent background', True, '', pref[config.TRANSPARENT_BACKGROUND_KEY])
+        transparent_box.tooltip = 'Export the pictures without background (PNG with alpha channel).'
 
         # All chapters start collapsed. Fusion grows/shrinks the dialog with the open groups
         # and adds a scroll bar when it does not fit on the screen.
