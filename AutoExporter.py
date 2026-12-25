@@ -12,7 +12,7 @@ try:
     # ************Samples**************
     # Basic Fusion 360 Command Base samples
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
-    from .commands.ExportAllStlPngCommand import ExportAllStlPngCommand
+    from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
 
     # Various Application event samples
@@ -25,54 +25,42 @@ try:
 
 
     my_addin.add_command(
-        'Export to STL/PNG with options',
-        ExportVisibleStlPngCommand,
+        'Export all with print bed face',
+        ExportMarkedStlPngCommand,
         {
-            'cmd_description': 'Export all visible components as STL and PNGs',
-            'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
-            # 'toolbar_panel_id': 'SolidScriptsAddinsPanel', #'Commands',
-            # 'toolbar_tab_id': 'ToolsTab',
-            # 'toolbar_tab_name': 'ToolsTab',
-            'cmd_resources': 'visibility', # Path to icon resources
-            # 'cmd_ctrl_id',
-            # 'add_to_drop_down': False,
-            # 'drop_down_cmd_id': 'Default_DC_CmdId',
-            # 'drop_down_name': 'Drop Name',
-            # 'command_in_nav_bar': True,
-            'command_in_qat_bar': True,
-            # 'command_promoted': True, # Promoted means it shows directly on the toolbar
-            # 'command_visible': True,
-            # 'command_enabled': True,
-            # 'help_file': False,
-            'cmd_id': ExportVisibleStlPngCommand.CMD_ID,
-            'debug': config.DEBUG,
-        }
-    )
-
-    my_addin.add_command(
-        'Export all to STL/PNG',
-        ExportAllStlPngCommand,
-        {
-            'cmd_description': 'Export all components in current file as STL and PNGs',
+            'cmd_description': 'Export everything that has a print bed face, turned for printing',
             'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
             'toolbar_tab_id': 'ToolsTab', # Add to default tools tab
             'toolbar_panel_id': 'SolidScriptsAddinsPanel', # Add to Add in section in tools tab
             'cmd_resources': 'cards', # Path to icon resources
             'command_promoted': True, # Promoted means it shows directly on the toolbar
-            'cmd_id': ExportAllStlPngCommand.CMD_ID,
+            'cmd_id': ExportMarkedStlPngCommand.CMD_ID,
             'debug': config.DEBUG,
         }
     )
     my_addin.add_command(
-        'Export STL/PNG',
+        'Export all visible',
         ExportVisibleStlPngCommand,
         {
-            'cmd_description': 'Export all visible components as STL and PNGs',
+            'cmd_description': 'Export all visible components and bodies as STL and PNGs',
             'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
             'toolbar_tab_id': 'ToolsTab', # Add to default tools tab
             'toolbar_panel_id': 'SolidScriptsAddinsPanel', # Add to Add in section in tools tab
             'cmd_resources': 'visibility', # Path to icon resources
             'command_promoted': True, # Promoted means it shows directly on the toolbar
+            'cmd_id': ExportVisibleStlPngCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
+    # The quick access toolbar needs its own entry: apper cannot promote a control there.
+    my_addin.add_command(
+        'Export all visible',
+        ExportVisibleStlPngCommand,
+        {
+            'cmd_description': 'Export all visible components and bodies as STL and PNGs',
+            'workspace': 'FusionSolidEnvironment',
+            'cmd_resources': 'visibility',
+            'command_in_qat_bar': True,
             'cmd_id': ExportVisibleStlPngCommand.CMD_ID,
             'debug': config.DEBUG,
         }
@@ -140,8 +128,6 @@ def run(context):
             pref[config.EXPORT_FULL_ZSB_KEY] = config.EXPORT_FULL_ZSB_DEFAULT_VALUE
         if not config.EXPORT_FULL_ZSB_NAME_KEY in pref:
             pref[config.EXPORT_FULL_ZSB_NAME_KEY] = config.EXPORT_FULL_ZSB_NAME_DEFAULT_VALUE
-        if not config.ROOT_COMPONENT_NAME_KEY in pref:
-            pref[config.ROOT_COMPONENT_NAME_KEY] = config.ROOT_COMPONENT_NAME_DEFAULT_VALUE
         if not config.EXPORT_PNG_KEY in pref:
             pref[config.EXPORT_PNG_KEY] = config.EXPORT_PNG_DEFAULT_VALUE
         if not config.PNG_SUB_PATH_KEY in pref:
@@ -150,8 +136,6 @@ def run(context):
             pref[config.IMAGE_WIDTH_KEY] = config.IMAGE_WIDTH_DEFAULT_VALUE
         if not config.IMAGE_HEIGHT_KEY in pref:
             pref[config.IMAGE_HEIGHT_KEY] = config.IMAGE_HEIGHT_DEFAULT_VALUE
-        if not config.INCLUDE_FLAGGED_COMPONENTS_KEY in pref:
-            pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY] = config.INCLUDE_FLAGGED_COMPONENTS_DEFAULT_VALUE
         if not config.INCLUDE_REFERENCED_COMPONENTS_KEY in pref:
             pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE
         if not config.VISUALIZATION_MODE_KEY in pref:

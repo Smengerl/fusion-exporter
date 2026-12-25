@@ -21,7 +21,7 @@ This add-in automates exporting Fusion 360 designs (STL, PNG previews, etc.) and
 
 ```text
 print/
-├── stl/   lower_part.stl, middle_part.stl, ...
+├── stl/   lower_part.stl, middle_part.stl, ...   (turned for printing)
 ├── png/   lower_part.png, middle_part.png, ...
 └── zsb/   full.png            (assembly previews)
 ```
@@ -57,7 +57,7 @@ print/
 
 1. Open the design you want to export in Fusion 360.
 2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar).
-3. Choose whether to export all components or only the currently visible components. You can adjust the selection in the following steps.
+3. Choose **Export all with print bed face** (everything marked, hidden or not) or **Export all visible**. You can change the selection in the dialog.
 4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
 <img src="./images/toolbar_integration.png" height="200" />
@@ -67,38 +67,36 @@ The buttons to start the export in the quick access toolbar and the Add-In menu.
 
 The exporter creates a repository-ready structure with exported binaries and preview images:
 
-- A folder containing one `.stl` file per exported component that contains bodies
-- A folder with preview images for each component that contain bodies
+- A folder containing one `.stl` file per exported component that contains bodies, and one per exported body of the root component. Parts with a print bed face are turned for printing
+- A folder with preview images for the same parts, shown as they lie on the print bed
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
-- Optionally a folder `stl_print` with turned copies of the STL files, see [Print orientation](#print-orientation)
 
 ### Print orientation
 
-STL files are exported in assembly position, which is often a poor position to print in.
+A part in assembly position is often in a poor position to print. Tell the exporter which face belongs on the print bed:
 
 1. Start **Set print bed face** (Utilities > Add-Ins panel).
 2. Click the planar face that should lie on the print bed, one per part (a component, or a body in the root component). Several parts can be marked at once.
 3. Save the design. The mark is stored on the face.
 
-Each export then also writes a turned copy (face down, standing at Z=0, centred) to `<STL folder>_print`, next to the STL folder. The model itself is not moved. Parts without a mark (components, or bodies in the root component) get no copy and are listed as a warning after the export. Mark a face again to change it, or use **Clear print bed face** and click any face of the part to remove the mark. If a marked face is rebuilt in the model, the mark can get lost.
+The export then writes the STL of this part face down, standing at Z=0 and centred, and takes its picture from the front right top of the part lying like that. The model itself is not moved. Parts without a mark are exported in assembly position and listed as a warning. Mark a face again to change it, or use **Clear print bed face** and click any face of the part to remove the mark. If a marked face is rebuilt in the model, the mark can get lost.
 
 The marked faces are also collected in the selection set **Druckbett** (browser folder Selection Sets). Click it to see them at any time.
 
 While the export dialog is open, the bed faces are shown green. Parts without one are shown orange, and the dialog warns about them.
 
-Bodies in the root component get one copy each, named after the body, so give them meaningful names.
+Bodies in the root component get one file each, named after the body, so give them meaningful names.
 
 ### Options
 
 The export dialog has four chapters, all collapsed at first. Settings are saved automatically when an export is started.
 
-**Components**
+**Components and bodies**
 
 | Option | Description |
 | --- | --- |
-| Components | The components to export. Preselected: all components ("Export all") or the visible top-level ones ("Export visible"). |
+| Selection | Components and root bodies to export. Preselected: everything with a print bed face, or everything visible, depending on the command. |
 | Referenced components | Also export referenced components, for example screws. Off by default. |
-| Components starting with `_` | Also export components whose name starts with `_` (useful for clones or mirrored parts). Off by default. |
 
 <img src="./images/dialog_components.png" alt="Components chapter" width="380" />
 
@@ -106,10 +104,10 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 
 | Option | Description |
 | --- | --- |
-| STL files | One `.stl` per component that contains bodies. |
-| Component pictures | One PNG per component that contains bodies. |
+| STL files | One `.stl` per part. |
+| Component pictures | One PNG per part. |
 | Assembly pictures | One PNG per component that only contains further components. |
-| Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden, referenced and `_` components are left out unless you include them. |
+| Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden and referenced components are left out. |
 
 <img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
 
@@ -129,7 +127,6 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Option | Description |
 | --- | --- |
 | STL folder, Component pictures folder, Assembly pictures folder | Sub folders below the export folder (defaults `/stl`, `/png`, `/zsb`). |
-| Root component name | File name used if the root component itself contains bodies. |
 | Full assembly name | File name of the full assembly picture. |
 
 <img src="./images/dialog_folders.png" alt="Folders and names chapter" width="380" />

@@ -6,6 +6,7 @@ import adsk.core
 import adsk.fusion
 
 from .. import config
+from .print_orientation import rotation_to_down
 
 # Mode keys (stored in the preferences)
 MODE_CURRENT = 'current'
@@ -71,6 +72,8 @@ class ViewSettings:
         self.zoom_to_fit_each = zoom_to_fit_each
         self.transparent_background = transparent_background
         self._locked_camera: Optional[adsk.core.Camera] = None
+        self._ground = []  # ground effects switched off for the current picture
+        self._preset = None
 
     def _configure(self, viewport: adsk.core.Viewport):
         style, camera_type = _style_and_camera(self.mode)
@@ -91,6 +94,7 @@ class ViewSettings:
         options.height = height
         options.isBackgroundTransparent = self.transparent_background
         viewport.saveAsImageFileWithOptions(options)
+        self._show_ground()
 
     def lock_scale(self, viewport: adsk.core.Viewport):
         """Fit once on what is currently visible and reuse this camera for all pictures."""
@@ -98,13 +102,68 @@ class ViewSettings:
         viewport.fit()
         self._locked_camera = viewport.camera
 
-    def apply(self, viewport: adsk.core.Viewport):
-        """Prepare the viewport for the next picture (visibility must already be set)."""
+    def apply(self, viewport: adsk.core.Viewport, bed_normal=None):
+        """Prepare the viewport for the next picture (visibility must already be set).
+
+        With bed_normal (outward normal of the print bed face) the part is shown as it lies on the bed.
+        """
         if self._locked_camera is not None:
             viewport.camera = self._locked_camera
+        else:
+            self._configure(viewport)
+            viewport.fit()
+        if bed_normal:
+            self._hide_ground()
+            self._look_as_printed(viewport, bed_normal)
+
+    def _hide_ground(self):
+        """Ground shadow and plane stay with the model, so they are wrong behind a turned view.
+
+        Fusion only allows to change them in the custom graphics preset.
+        """
+        preferences = adsk.core.Application.get().preferences.graphicsPreferences
+        self._preset = preferences.graphicsPreset
+        preferences.graphicsPreset = adsk.core.GraphicsPresets.CustomGraphicsPreset
+        effects = preferences.canvasEffects
+        names = ('isGroundShadowEnabled', 'isGroundPlaneEnabled', 'isGroundReflectionEnabled')
+        self._ground = [(name, getattr(effects, name)) for name in names]
+        for name in names:
+            setattr(effects, name, False)
+
+    def _show_ground(self):
+        if self._preset is None:
             return
-        self._configure(viewport)
+        preferences = adsk.core.Application.get().preferences.graphicsPreferences
+        for name, value in self._ground:
+            setattr(preferences.canvasEffects, name, value)
+        preferences.graphicsPreset = self._preset
+        self._preset, self._ground = None, []
+
+    def _look_as_printed(self, viewport: adsk.core.Viewport, bed_normal):
+        """Turn the camera instead of the part: front right top view of the part lying on the bed."""
+        rows = rotation_to_down(bed_normal)  # model -> print bed (Z up)
+
+        def to_model(x, y, z):
+            length = (x * x + y * y + z * z) ** 0.5
+            return [sum(rows[r][c] * value / length for r, value in enumerate((x, y, z))) for c in range(3)]
+
+        camera = viewport.camera
+        camera.isSmoothTransition = False
+        extents = camera.viewExtents
+        target = camera.target
+        distance = camera.eye.distanceTo(target)
+        eye = to_model(1, -1, 1)
+        camera.viewOrientation = adsk.core.ViewOrientations.ArbitraryViewOrientation  # type: ignore[assignment]
+        camera.eye = adsk.core.Point3D.create(
+            target.x + eye[0] * distance, target.y + eye[1] * distance, target.z + eye[2] * distance)
+        camera.upVector = adsk.core.Vector3D.create(*to_model(-1, 1, 2))
+        viewport.camera = camera
         viewport.fit()
+        if self._locked_camera is not None:  # centred on the part, but in the common scale
+            camera = viewport.camera
+            camera.isSmoothTransition = False
+            camera.viewExtents = extents
+            viewport.camera = camera
 
 
 class ViewState:
@@ -119,6 +178,7 @@ class ViewState:
         self._camera = viewport.camera
         self._components = []
         self._occurrences = []
+        self._bodies = [(body, body.isLightBulbOn) for body in root.bRepBodies]
         self._remember_component(root)
         self._remember_children(root.occurrences)
 
@@ -145,6 +205,8 @@ class ViewState:
                 attempt(lambda: setattr(comp, prop, value))
         for occ, visible in self._occurrences:
             attempt(lambda: setattr(occ, 'isLightBulbOn', visible))
+        for body, visible in self._bodies:
+            attempt(lambda: setattr(body, 'isLightBulbOn', visible))
         attempt(lambda: setattr(self._viewport, 'visualStyle', self._style))
         self._camera.isSmoothTransition = False
         attempt(lambda: setattr(self._viewport, 'camera', self._camera))
