@@ -5,6 +5,7 @@ from ..apper import apper
 from . import export_helpers
 
 FACES_INPUT_ID = 'print_faces_input_id'
+SELECTION_SET_NAME = 'Druckbett'
 
 
 def part(face):
@@ -38,6 +39,30 @@ def remove_marks(parts) -> int:
     return removed
 
 
+def update_selection_set():
+    """Keep the browser entry 'Selection Sets > Druckbett' equal to the marked faces."""
+    design = apper.AppObjects().design
+    root = design.rootComponent
+    faces = []
+    for attribute in design.findAttributes(export_helpers.PRINT_FACE_GROUP, export_helpers.PRINT_FACE_NAME):
+        face = adsk.fusion.BRepFace.cast(attribute.parent)  # None if the face no longer exists
+        if not face:
+            continue
+        component = face.body.parentComponent
+        if component.id != root.id:  # selection sets want faces in the context of the root component
+            occurrences = root.allOccurrencesByComponent(component)
+            if not occurrences.count:
+                continue
+            face = face.createForAssemblyContext(occurrences.item(0))
+        faces.append(face)
+
+    old = design.selectionSets.itemByName(SELECTION_SET_NAME)
+    if old:
+        old.deleteMe()
+    if faces:
+        design.selectionSets.add(faces, SELECTION_SET_NAME)
+
+
 def part_names(faces) -> str:
     root = apper.AppObjects().design.rootComponent
     return ', '.join(
@@ -61,6 +86,7 @@ class SetPrintFaceCommand(apper.Fusion360CommandBase):
         remove_marks(faces)  # replace earlier marks of the same parts
         for face in faces.values():
             face.attributes.add(export_helpers.PRINT_FACE_GROUP, export_helpers.PRINT_FACE_NAME, '1')
+        update_selection_set()
         apper.AppObjects().ui.messageBox(
             f'Print bed face set for: {part_names(faces)}\n\nSave the design to keep it.')
 
@@ -79,5 +105,6 @@ class ClearPrintFaceCommand(apper.Fusion360CommandBase):
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
         faces = picked_faces(inputs)
         removed = remove_marks(faces)
+        update_selection_set()
         apper.AppObjects().ui.messageBox(
             f'{removed} print bed mark(s) removed from: {part_names(faces)}\n\nSave the design to keep it.')
