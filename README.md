@@ -70,6 +70,19 @@ The exporter creates a repository-ready structure with exported binaries and pre
 - A folder containing one `.stl` file per exported component that contains bodies
 - A folder with preview images for each component that contain bodies
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
+- Optionally a folder `stl_print` with turned copies of the STL files, see [Print orientation](#print-orientation)
+
+### Print orientation
+
+STL files are exported in assembly position, which is often a poor position to print in.
+
+1. Start **Set print bed face** (Utilities > Add-Ins panel).
+2. Click the planar face that should lie on the print bed, one per part (a component, or a body in the root component). Several parts can be marked at once.
+3. Save the design. The mark is stored on the face.
+
+Each export then also writes a turned copy (face down, standing at Z=0, centred) to `<STL folder>_print`, next to the STL folder. The model itself is not moved. Parts without a mark (components, or bodies in the root component) get no copy and are listed as a warning after the export. Mark a face again to change it, or use **Clear print bed face** and click any face of the part to remove the mark. If a marked face is rebuilt in the model, the mark can get lost.
+
+Bodies in the root component get one copy each, named after the body, so give them meaningful names.
 
 ### Options
 

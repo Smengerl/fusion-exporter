@@ -85,6 +85,11 @@ def _sub_path_pref(pref: dict, key: str, default: str) -> str:
     return value
 
 
+def _root_has_bodies() -> bool:
+    """A design without components can still be exported: the root component holds the bodies."""
+    return apper.AppObjects().root_comp.bRepBodies.count > 0
+
+
 class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
     """UI command: collect inputs and delegate export work to export_helpers."""
 
@@ -150,7 +155,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             return False
 
         sels = values.get(COMPONENTS_NAME_INPUT_ID)
-        if not (sels and len(sels) > 0):
+        if not sels and not _root_has_bodies():
             _expand_group(inputs, COMPONENTS_GROUP_ID)
             return False
 
@@ -211,8 +216,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox('Image size not specified')  # type: ignore
             return
 
-        components = values.get(COMPONENTS_NAME_INPUT_ID)
-        if not components:
+        components = values.get(COMPONENTS_NAME_INPUT_ID) or []
+        if not components and not _root_has_bodies():
             ao.ui.messageBox('No components selected')  # type: ignore
             return
 
@@ -274,7 +279,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         sel = comp_group.children.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Components', 'Select components to export')
         if sel:
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
-            sel.setSelectionLimits(1, 0)
+            sel.setSelectionLimits(0 if _root_has_bodies() else 1, 0)
             self.selectComponents(sel)
         ref_box = comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
         ref_box.tooltip = 'Include screws and other referenced components'

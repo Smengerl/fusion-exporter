@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Callable, Optional, List, Set
 
 from ..apper import apper
+from .print_orientation import orient_stl
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
 
@@ -105,6 +106,60 @@ def export_stl_to_file(file_name: str, occ: adsk.fusion.Occurrence):
     export_mgr = ao.design.exportManager
     opts = export_mgr.createSTLExportOptions(occ, file_name)
     export_mgr.execute(opts)
+
+
+# A planar face marked with this attribute lies on the print bed (see SetPrintFaceCommand)
+PRINT_FACE_GROUP = 'AutoExporter'
+PRINT_FACE_NAME = 'printBed'
+
+
+def print_face_normal(occ: adsk.fusion.Occurrence):
+    """Outward normal (assembly coordinates) of the marked print bed face of this component, or None."""
+    for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
+        face = adsk.fusion.BRepFace.cast(attribute.parent)  # None if the face no longer exists
+        if not face or face.body.parentComponent.id != occ.component.id:
+            continue
+        proxy = face.createForAssemblyContext(occ)
+        ok, normal = proxy.evaluator.getNormalAtPoint(proxy.pointOnFace)
+        if ok:
+            return (normal.x, normal.y, normal.z)
+    return None
+
+
+def export_print_root_bodies(print_path: Path):
+    """Bodies in the root component have no component STL: write one turned STL per marked body.
+
+    Returns the number of files written and the names of the bodies without a mark."""
+    design = apper.AppObjects().design
+    root = design.rootComponent
+    marked = {}
+    for attribute in design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
+        face = adsk.fusion.BRepFace.cast(attribute.parent)
+        if face and face.body.parentComponent.id == root.id:
+            marked[face.body.name] = face
+
+    unmarked = [body.name for body in root.bRepBodies if body.name not in marked]
+    for name in unmarked:  # an older copy would be outdated
+        (print_path / f"{sanitize_filename(name)}.stl").unlink(missing_ok=True)
+
+    written = 0
+    for name, face in marked.items():
+        ok, normal = face.evaluator.getNormalAtPoint(face.pointOnFace)
+        if not ok:
+            continue
+        print_path.mkdir(exist_ok=True)
+        out = print_path / f"{sanitize_filename(name)}.stl"
+        out.unlink(missing_ok=True)
+        body = face.body
+        visible, folder = body.isLightBulbOn, root.isBodiesFolderLightBulbOn
+        body.isLightBulbOn = root.isBodiesFolderLightBulbOn = True  # Fusion writes no file for hidden bodies
+        try:
+            design.exportManager.execute(design.exportManager.createSTLExportOptions(body, str(out.resolve())))
+        finally:
+            body.isLightBulbOn, root.isBodiesFolderLightBulbOn = visible, folder
+        orient_stl(out, out, (normal.x, normal.y, normal.z))
+        written += 1
+    return written, unmarked
 
 
 def export_full_assembly_image(file_name: str, width: int, height: int, view: ViewSettings, included: Set[str]):
@@ -291,7 +346,7 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
     dlg.cancelButtonText = 'Cancel'
     dlg.isBackgroundTranslucent = False
     dlg.isCancelButtonShown = True
-    dlg.show('Exporting', '%p%% (%v of %m components exported)', 0, len(components), 1)
+    dlg.show('Exporting', '%p%% (%v of %m components exported)', 0, max(len(components), 1), 1)
     
     ao.ui.activeSelections.clear() # Make sure no components are selected
     ao.design.activateRootComponent() # Ensure root component is active = no component is selected and hence blue
@@ -301,6 +356,9 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
     zsb_exported = 0
     stl_exported = 0
     png_exported = 0
+    print_exported = 0
+    without_print_face = []
+    print_path = stl_path.with_name(stl_path.name + '_print')  # print-oriented copies, next to the STL folder
 
     root = ao.root_comp
     included = collect_included_occurrences(root, include_referenced_components, include_flagged_components)
@@ -309,6 +367,11 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
         # One zoom level for all pictures: fit once on the whole assembly (=> true scale between pictures)
         show_everything(root, included)
         view.lock_scale(ao.app.activeViewport)
+
+    if export_stl and root.bRepBodies.count > 0:
+        written, unmarked = export_print_root_bodies(print_path)  # before the components, so theirs win
+        print_exported += written
+        without_print_face += unmarked
 
     # Export root component if it has bodies 
     if root.bRepBodies.count > 0: 
@@ -358,6 +421,15 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
                 out_stl = str((stl_path / f"{safe}.stl").resolve())
                 export_stl_to_file(out_stl, occ)
                 stl_exported += 1
+                normal = print_face_normal(occ)
+                out_print = print_path / f"{safe}.stl"
+                if normal:
+                    print_path.mkdir(exist_ok=True)
+                    orient_stl(Path(out_stl), out_print, normal)
+                    print_exported += 1
+                else:
+                    without_print_face.append(safe)
+                    out_print.unlink(missing_ok=True)  # an older copy would be outdated
             if export_png:
                 out_png = str((png_path / f"{safe}.png").resolve())
                 export_png_to_file(out_png, occ, width, height, view)
@@ -371,4 +443,9 @@ def _export_components(ao, view: ViewSettings, components: List[adsk.fusion.Occu
 
 
     dlg.hide()
-    ao.ui.messageBox(f"Export finished.\n{len(components)} items processed of which {skippedItems} were skipped.\n\n{stl_exported} STL exported.\n{zsb_exported} ZSB exported.\n{png_exported} PNG exported.")  # type: ignore
+    print_report = ''
+    if export_stl:
+        print_report = f"\n\n{print_exported} print-oriented STL in '{print_path.name}'."
+        if without_print_face:
+            print_report += f"\nWARNING, no print bed face: {', '.join(without_print_face)}"
+    ao.ui.messageBox(f"Export finished.\n{len(components)} items processed of which {skippedItems} were skipped.\n\n{stl_exported} STL exported.\n{zsb_exported} ZSB exported.\n{png_exported} PNG exported.{print_report}")  # type: ignore
