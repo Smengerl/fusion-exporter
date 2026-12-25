@@ -19,13 +19,11 @@ EXPORT_ZSB_INPUT_ID = 'export_zsb_filest_input_id'
 ZSB_SUB_PATH_INPUT_ID = 'zsb_sub_path_input_id'
 EXPORT_FULL_ZSB_INPUT_ID = 'export_full_zsb_input_id'
 EXPORT_FULL_ZSB_NAME_INPUT_ID = 'export_full_zsb_name_input_id'
-ROOT_COMPONENT_NAME_INPUT_ID = 'root_component_name_input_id'
 EXPORT_STL_INPUT_ID = 'export_stl_filest_input_id'
 STL_SUB_PATH_INPUT_ID = 'stl_sub_path_input_id'
 IMAGE_WIDTH_INPUT_ID = 'image_width_input_id'
 IMAGE_HEIGHT_INPUT_ID = 'image_height_input_id'
 INCLUDE_REFERENCED_COMPONENTS_INPUT_ID = 'transparency_input_id'
-INCLUDE_FLAGGED_COMPONENTS_INPUT_ID = 'include_flagged_components_input_id'
 VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
@@ -36,7 +34,7 @@ PICTURES_GROUP_ID = 'pictures_group_id'
 FOLDERS_GROUP_ID = 'folders_group_id'
 PRINT_WARNING_INPUT_ID = 'print_warning_input_id'
 FOLDER_GROUP_INPUT_IDS = (STL_SUB_PATH_INPUT_ID, PNG_SUB_PATH_INPUT_ID, ZSB_SUB_PATH_INPUT_ID,
-                          ROOT_COMPONENT_NAME_INPUT_ID, EXPORT_FULL_ZSB_NAME_INPUT_ID)
+                          EXPORT_FULL_ZSB_NAME_INPUT_ID)
 
 
 def _read_inputs(inputs: adsk.core.CommandInputs, values: dict) -> dict:
@@ -88,19 +86,15 @@ def _sub_path_pref(pref: dict, key: str, default: str) -> str:
     return value
 
 
-def _root_has_bodies() -> bool:
-    """A design without components can still be exported: the root component holds the bodies."""
-    return apper.AppObjects().root_comp.bRepBodies.count > 0
-
-
 def _print_parts(values: dict):
-    """The parts the STL export would write, or nothing if STL export is off."""
-    if not values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE):
+    """The selected parts as (name, bed face or None, bodies), if the export writes files that depend on it."""
+    if not (values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
+            or values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)):
         return []
-    return export_helpers.print_parts(
+    parts, _, _ = export_helpers.collect_parts(
         values.get(COMPONENTS_NAME_INPUT_ID) or [],
-        bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID)),
-        bool(values.get(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID)))
+        bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID)))
+    return [(part.name, part.face, [part.body] if part.body else list(part.occ.bRepBodies)) for part in parts]
 
 
 def _update_print_warning(inputs: adsk.core.CommandInputs):
@@ -112,7 +106,7 @@ def _update_print_warning(inputs: adsk.core.CommandInputs):
     if missing:
         names = html.escape(', '.join(missing))
         box.formattedText = (f'<b>Warning: no print orientation set for {len(missing)} part(s)</b> (orange). '
-                             f'They are exported as they are: {names}')
+                             f'They are exported in assembly position: {names}')
 
 
 class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
@@ -120,8 +114,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
 
     @abstractmethod
-    def selectComponents(self, selection_input: adsk.core.SelectionCommandInput):
-        pass
+    def preselection(self, include_referenced_components: bool) -> list:
+        """The occurrences and root bodies that are selected when the dialog opens."""
 
 
 
@@ -175,13 +169,12 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         valid = check_text(PNG_SUB_PATH_INPUT_ID, is_png) and valid
         valid = check_text(ZSB_SUB_PATH_INPUT_ID, is_zsb or is_full_zsb) and valid
         valid = check_text(EXPORT_FULL_ZSB_NAME_INPUT_ID, is_full_zsb) and valid
-        valid = check_text(ROOT_COMPONENT_NAME_INPUT_ID) and valid
 
         if values.get(IMAGE_WIDTH_INPUT_ID) is None or values.get(IMAGE_HEIGHT_INPUT_ID) is None:
             return False
 
         sels = values.get(COMPONENTS_NAME_INPUT_ID)
-        if not sels and not _root_has_bodies():
+        if not sels and not is_full_zsb:
             _expand_group(inputs, COMPONENTS_GROUP_ID)
             return False
 
@@ -243,8 +236,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             return
 
         components = values.get(COMPONENTS_NAME_INPUT_ID) or []
-        if not components and not _root_has_bodies():
-            ao.ui.messageBox('No components selected')  # type: ignore
+        if not components and not full_zsb_export:
+            ao.ui.messageBox('Nothing selected')  # type: ignore
             return
 
         try:
@@ -255,8 +248,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             return
 
         include_referenced_components = bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE))
-        include_flagged_components = bool(values.get(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, config.INCLUDE_FLAGGED_COMPONENTS_DEFAULT_VALUE))
-        root_name = values.get(ROOT_COMPONENT_NAME_INPUT_ID, config.ROOT_COMPONENT_NAME_DEFAULT_VALUE)
         mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
         zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
         transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
@@ -272,10 +263,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.EXPORT_PNG_KEY] = export_png
         pref[config.PNG_SUB_PATH_KEY] = png_sub
         pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = include_referenced_components
-        pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY] = include_flagged_components
         pref[config.IMAGE_WIDTH_KEY] = w
         pref[config.IMAGE_HEIGHT_KEY] = h
-        pref[config.ROOT_COMPONENT_NAME_KEY] = root_name
         pref[config.VISUALIZATION_MODE_KEY] = mode
         pref[config.ZOOM_TO_FIT_KEY] = zoom_to_fit
         pref[config.TRANSPARENT_BACKGROUND_KEY] = transparent
@@ -283,8 +272,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         # Delegate actual export logic to helper module
         export_helpers.export_components(
             components,
-            include_referenced_components, include_flagged_components,
-            root_name,
+            include_referenced_components,
             export_stl, stl_path,
             export_zsb, zsb_path,
             full_zsb_export, full_zsb_name,
@@ -304,16 +292,16 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         inputs.addTextBoxCommandInput(PRINT_WARNING_INPUT_ID, '', '', 4, True).isFullWidth = True
 
         # --- Components -------------------------------------------------------------------------
-        comp_group = inputs.addGroupCommandInput(COMPONENTS_GROUP_ID, 'Components')
-        sel = comp_group.children.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Components', 'Select components to export')
+        comp_group = inputs.addGroupCommandInput(COMPONENTS_GROUP_ID, 'Components and bodies')
+        sel = comp_group.children.addSelectionInput(COMPONENTS_NAME_INPUT_ID, 'Selection', 'Select components and bodies to export')
         if sel:
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
-            sel.setSelectionLimits(0 if _root_has_bodies() else 1, 0)
-            self.selectComponents(sel)
+            sel.addSelectionFilter(adsk.core.SelectionCommandInput.SolidBodies)
+            sel.setSelectionLimits(0, 0)
+            for entity in self.preselection(pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY]):
+                sel.addSelection(entity)
         ref_box = comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
         ref_box.tooltip = 'Include screws and other referenced components'
-        flag_box = comp_group.children.addBoolValueInput(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID, 'Components starting with "_"', True, '', pref[config.INCLUDE_FLAGGED_COMPONENTS_KEY])
-        flag_box.tooltip = 'Include components whose name starts with "_"'
 
         # --- What to export ---------------------------------------------------------------------
         what_group = inputs.addGroupCommandInput(WHAT_GROUP_ID, 'What to export')
@@ -356,7 +344,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         adv_group.children.addStringValueInput(STL_SUB_PATH_INPUT_ID, 'STL folder', _sub_path_pref(pref, config.STL_SUB_PATH_KEY, config.STL_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Component pictures folder', _sub_path_pref(pref, config.PNG_SUB_PATH_KEY, config.PNG_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Assembly pictures folder', _sub_path_pref(pref, config.ZSB_SUB_PATH_KEY, config.ZSB_SUB_PATH_DEFAULT_VALUE))
-        adv_group.children.addStringValueInput(ROOT_COMPONENT_NAME_INPUT_ID, 'Root component name', pref[config.ROOT_COMPONENT_NAME_KEY])
         adv_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
 
         _update_print_warning(command.commandInputs)

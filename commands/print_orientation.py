@@ -7,7 +7,7 @@ import struct
 from pathlib import Path
 
 
-def _rotation_to_down(normal):
+def rotation_to_down(normal):
     """3x3 matrix (rows) that turns the unit vector `normal` onto -Z."""
     x, y, z = normal
     length = math.sqrt(x * x + y * y + z * z)
@@ -29,7 +29,7 @@ def orient_stl(source: Path, target: Path, normal) -> None:
     count = struct.unpack_from('<I', data, 80)[0] if len(data) >= 84 else -1
     if len(data) != 84 + 50 * count:
         raise ValueError(f'Not a binary STL: {source}')
-    matrix = _rotation_to_down(normal)
+    matrix = rotation_to_down(normal)
 
     def turn(v):
         return [row[0] * v[0] + row[1] * v[1] + row[2] * v[2] for row in matrix]
@@ -61,7 +61,7 @@ def _self_check() -> None:
             orient_stl(src, dst, normal)
             values = struct.unpack_from('<12f', dst.read_bytes(), 84)
             length = math.sqrt(sum(c * c for c in normal))
-            turned = [sum(r * c / length for r, c in zip(row, normal)) for row in _rotation_to_down(normal)]
+            turned = [sum(r * c / length for r, c in zip(row, normal)) for row in rotation_to_down(normal)]
             assert all(abs(a - b) < 1e-5 for a, b in zip(turned, (0, 0, -1))), (normal, turned)
             assert abs(min(values[5], values[8], values[11])) < 1e-6, values
     print('ok')
