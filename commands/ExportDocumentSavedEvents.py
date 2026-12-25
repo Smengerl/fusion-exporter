@@ -4,18 +4,15 @@ import traceback
 from ..apper import apper
 
 from .ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
-from .ExportAllStlPngCommand import ExportAllStlPngCommand
+from .ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
 
 class ExportDocumentSavedEvent(apper.Fusion360DocumentEvent):
 
     def document_event_received(self, event_args, document):
         ao = apper.AppObjects()
 
-        # Prompt the user whether to export components after save
-        prompt = f"Document '{document.name}' was saved. Export all components? (No=visible ones only)?"
-
-        # Use Yes/No/Cancel style: we'll map Yes = Export visible, No = Export all, Cancel = Skip
-        # Create a custom set of buttons by using messageBox with YesNoCancelButtonType
+        prompt = (f"Document '{document.name}' was saved. Export?\n\n"
+                  "Yes = all with a print bed face\nNo = all visible")
         res = ao.ui.messageBox(prompt,
                             'Export on save',
                             adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,
@@ -27,7 +24,7 @@ class ExportDocumentSavedEvent(apper.Fusion360DocumentEvent):
             return
         try:
             
-            raw_cmd_id = ExportAllStlPngCommand.CMD_ID if res == adsk.core.DialogResults.DialogNo else ExportVisibleStlPngCommand.CMD_ID
+            raw_cmd_id = ExportMarkedStlPngCommand.CMD_ID if res == adsk.core.DialogResults.DialogYes else ExportVisibleStlPngCommand.CMD_ID
 
             # Get addin instance from shared app_context registry to avoid
             # importing AutoExporter (circular import). If not available fall
@@ -49,4 +46,4 @@ class ExportDocumentSavedEvent(apper.Fusion360DocumentEvent):
             else:
                 ao.ui.messageBox(f'Command ID id could not be resolved: {raw_cmd_id}, {addin.command_dict}')
         except Exception:
-            ui.messageBox('Export on save failed: {}'.format(__import__('traceback').format_exc()))
+            ao.ui.messageBox('Export on save failed: {}'.format(__import__('traceback').format_exc()))
