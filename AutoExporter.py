@@ -13,6 +13,7 @@ try:
     # Basic Fusion 360 Command Base samples
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
     from .commands.ExportAllStlPngCommand import ExportAllStlPngCommand
+    from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
 
     # Various Application event samples
     from .commands.ExportDocumentSavedEvents import ExportDocumentSavedEvent
@@ -77,6 +78,35 @@ try:
         }
     )
 
+    my_addin.add_command(
+        'Set print bed face',
+        SetPrintFaceCommand,
+        {
+            'cmd_description': 'Pick the faces that lie on the print bed. The export adds a turned STL for them.',
+            'workspace': 'FusionSolidEnvironment',
+            'toolbar_tab_id': 'ToolsTab',
+            'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+            'cmd_resources': 'visibility',
+            'command_promoted': True,
+            'cmd_id': SetPrintFaceCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
+
+    my_addin.add_command(
+        'Clear print bed face',
+        ClearPrintFaceCommand,
+        {
+            'cmd_description': 'Remove the print bed face of the picked parts.',
+            'workspace': 'FusionSolidEnvironment',
+            'toolbar_tab_id': 'ToolsTab',
+            'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+            'cmd_resources': 'visibility',
+            'command_promoted': True,
+            'cmd_id': ClearPrintFaceCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
 
     app = adsk.core.Application.cast(adsk.core.Application.get())
     ui = app.userInterface
