@@ -82,6 +82,8 @@ STL files are exported in assembly position, which is often a poor position to p
 
 Each export then also writes a turned copy (face down, standing at Z=0, centred) to `<STL folder>_print`, next to the STL folder. The model itself is not moved. Parts without a mark (components, or bodies in the root component) get no copy and are listed as a warning after the export. Mark a face again to change it, or use **Clear print bed face** and click any face of the part to remove the mark. If a marked face is rebuilt in the model, the mark can get lost.
 
+While the export dialog is open, the bed faces are shown green. Parts without one are shown orange, and the dialog warns about them.
+
 Bodies in the root component get one copy each, named after the body, so give them meaningful names.
 
 ### Options

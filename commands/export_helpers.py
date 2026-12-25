@@ -113,17 +113,54 @@ PRINT_FACE_GROUP = 'AutoExporter'
 PRINT_FACE_NAME = 'printBed'
 
 
-def print_face_normal(occ: adsk.fusion.Occurrence):
-    """Outward normal (assembly coordinates) of the marked print bed face of this component, or None."""
+def print_face(occ: adsk.fusion.Occurrence):
+    """The marked print bed face of this component (in assembly context), or None."""
     for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
         face = adsk.fusion.BRepFace.cast(attribute.parent)  # None if the face no longer exists
-        if not face or face.body.parentComponent.id != occ.component.id:
-            continue
-        proxy = face.createForAssemblyContext(occ)
-        ok, normal = proxy.evaluator.getNormalAtPoint(proxy.pointOnFace)
+        if face and face.body.parentComponent.id == occ.component.id:
+            return face.createForAssemblyContext(occ)
+    return None
+
+
+def print_face_normal(occ: adsk.fusion.Occurrence):
+    """Outward normal (assembly coordinates) of the marked print bed face of this component, or None."""
+    face = print_face(occ)
+    if face:
+        ok, normal = face.evaluator.getNormalAtPoint(face.pointOnFace)
         if ok:
             return (normal.x, normal.y, normal.z)
     return None
+
+
+def root_print_faces() -> dict:
+    """Marked print bed faces of bodies in the root component, by body name."""
+    design = apper.AppObjects().design
+    marked = {}
+    for attribute in design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
+        face = adsk.fusion.BRepFace.cast(attribute.parent)
+        if face and face.body.parentComponent.id == design.rootComponent.id:
+            marked[face.body.name] = face
+    return marked
+
+
+def print_parts(components, include_referenced_components: bool, include_flagged_components: bool):
+    """The parts an STL export would write, as (name, bed face or None, bodies)."""
+    root = apper.AppObjects().design.rootComponent
+    marked = root_print_faces()
+    parts = [(body.name, marked.get(body.name), [body]) for body in root.bRepBodies]
+    seen = set()
+    for occ in components:
+        if type(occ) != adsk.fusion.Occurrence:
+            continue
+        if occ.isReferencedComponent and not include_referenced_components:
+            continue
+        if occ.name.startswith('_') and not include_flagged_components:
+            continue
+        if occ.component.id in seen or not is_exportable_component(occ):
+            continue
+        seen.add(occ.component.id)
+        parts.append((sanitize_filename(occ.component.name), print_face(occ), list(occ.bRepBodies)))
+    return parts
 
 
 def export_print_root_bodies(print_path: Path):
@@ -132,11 +169,7 @@ def export_print_root_bodies(print_path: Path):
     Returns the number of files written and the names of the bodies without a mark."""
     design = apper.AppObjects().design
     root = design.rootComponent
-    marked = {}
-    for attribute in design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
-        face = adsk.fusion.BRepFace.cast(attribute.parent)
-        if face and face.body.parentComponent.id == root.id:
-            marked[face.body.name] = face
+    marked = root_print_faces()
 
     unmarked = [body.name for body in root.bRepBodies if body.name not in marked]
     for name in unmarked:  # an older copy would be outdated

@@ -1,10 +1,12 @@
 import adsk.core
 from pathlib import Path
+import html
 from typing import cast
 from abc import ABC, abstractmethod
 
 from ..apper import apper
 from . import export_helpers
+from . import print_highlight
 from . import visualization
 from .. import app_context
 from .. import config
@@ -32,6 +34,7 @@ COMPONENTS_GROUP_ID = 'components_group_id'
 WHAT_GROUP_ID = 'what_group_id'
 PICTURES_GROUP_ID = 'pictures_group_id'
 FOLDERS_GROUP_ID = 'folders_group_id'
+PRINT_WARNING_INPUT_ID = 'print_warning_input_id'
 FOLDER_GROUP_INPUT_IDS = (STL_SUB_PATH_INPUT_ID, PNG_SUB_PATH_INPUT_ID, ZSB_SUB_PATH_INPUT_ID,
                           ROOT_COMPONENT_NAME_INPUT_ID, EXPORT_FULL_ZSB_NAME_INPUT_ID)
 
@@ -90,6 +93,28 @@ def _root_has_bodies() -> bool:
     return apper.AppObjects().root_comp.bRepBodies.count > 0
 
 
+def _print_parts(values: dict):
+    """The parts the STL export would write, or nothing if STL export is off."""
+    if not values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE):
+        return []
+    return export_helpers.print_parts(
+        values.get(COMPONENTS_NAME_INPUT_ID) or [],
+        bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID)),
+        bool(values.get(INCLUDE_FLAGGED_COMPONENTS_INPUT_ID)))
+
+
+def _update_print_warning(inputs: adsk.core.CommandInputs):
+    box = cast(adsk.core.TextBoxCommandInput, _find_input(inputs, PRINT_WARNING_INPUT_ID))
+    if not box:
+        return
+    missing = [name for name, face, _ in _print_parts(_read_inputs(inputs, {})) if not face]
+    box.isVisible = bool(missing)
+    if missing:
+        names = html.escape(', '.join(missing))
+        box.formattedText = (f'<b>Warning: no print orientation set for {len(missing)} part(s)</b> (orange). '
+                             f'They are exported as they are: {names}')
+
+
 class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
     """UI command: collect inputs and delegate export work to export_helpers."""
 
@@ -101,7 +126,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
 
     def on_preview(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values):
-        return
+        print_highlight.draw(_print_parts(_read_inputs(inputs, {})))
 
     # Inputs of the confirmed dialog. The export itself runs in on_destroy, i.e. after the dialog has closed.
     _pending_values = None
@@ -114,6 +139,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
     def on_input_changed(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs,
                          changed_input: adsk.core.CommandInput, input_values: dict):
+        _update_print_warning(inputs)
         if changed_input.id == VISUALIZATION_INPUT_ID:
             values = _read_inputs(inputs, {})
             mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
@@ -272,7 +298,10 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         inputs = command.commandInputs
 
         # Wide enough to show the labels of the left column completely; height fits the collapsed chapters.
-        command.setDialogInitialSize(440, 340)
+        command.setDialogInitialSize(440, 420)
+
+        # --- Print orientation warning (hidden while every part has a bed face) -------------------
+        inputs.addTextBoxCommandInput(PRINT_WARNING_INPUT_ID, '', '', 4, True).isFullWidth = True
 
         # --- Components -------------------------------------------------------------------------
         comp_group = inputs.addGroupCommandInput(COMPONENTS_GROUP_ID, 'Components')
@@ -329,3 +358,5 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         adv_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Assembly pictures folder', _sub_path_pref(pref, config.ZSB_SUB_PATH_KEY, config.ZSB_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(ROOT_COMPONENT_NAME_INPUT_ID, 'Root component name', pref[config.ROOT_COMPONENT_NAME_KEY])
         adv_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
+
+        _update_print_warning(command.commandInputs)
