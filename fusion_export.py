@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Control the AutoExporter from the command line.
+
+Talks to the MCP server built into Fusion (Preferences > General > API > Fusion MCP Server), which runs
+api.py inside the running Fusion. Fusion must be open with the design active. Prints JSON.
+Exit code: 0 ok, 1 error, 2 wrong arguments.
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.request
+import uuid
+from pathlib import Path
+
+URL = os.environ.get('FUSION_MCP_URL', 'http://127.0.0.1:27182/mcp')
+
+# Runs inside Fusion. Loads this folder as a package, freshly each time, independent of the running add-in.
+SCRIPT = '''
+import importlib, importlib.util, json, re, sys
+import adsk.core
+
+def run(_context):
+    expected = {document!r}
+    if expected:  # checked in the same script run, so nobody can switch the document in between
+        active = adsk.core.Application.get().activeDocument.name
+        if expected not in (active, re.sub(r' [vV][0-9]+$', '', active)):
+            raise RuntimeError('Active document is "' + active + '", expected "' + expected + '"')
+    name = 'autoexporter_cli'
+    for module in [m for m in sys.modules if m == name or m.startswith(name + '.')]:
+        del sys.modules[module]
+    spec = importlib.util.spec_from_loader(name, None, is_package=True)
+    spec.submodule_search_locations = [{root!r}]
+    sys.modules[name] = importlib.util.module_from_spec(spec)
+    api = importlib.import_module(name + '.api')
+    print({marker!r} + json.dumps(api.{function}(**json.loads({arguments!r}))))
+'''
+
+
+class Mcp:
+    def __init__(self, url):
+        self.url, self.session, self.id = url, None, 0
+        self.request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
+                                    'clientInfo': {'name': 'fusion-export', 'version': '1'}})
+        self.request('notifications/initialized', notification=True)
+
+    def request(self, method, params=None, notification=False):
+        message = {'jsonrpc': '2.0', 'method': method, 'params': params or {}}
+        if not notification:
+            self.id += 1
+            message['id'] = self.id
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+        if self.session:
+            headers['MCP-Session-Id'] = self.session
+        request = urllib.request.Request(self.url, json.dumps(message).encode(), headers)
+        with urllib.request.urlopen(request, timeout=900) as response:
+            self.session = response.headers.get('MCP-Session-Id') or self.session
+            body = response.read().decode()
+        if notification:
+            return None
+        if body.lstrip().startswith(('event:', 'data:')):  # server-sent events
+            events = [json.loads(line[5:]) for line in body.splitlines() if line.startswith('data:')]
+            answer = next(e for e in events if e.get('id') == self.id)
+        else:
+            answer = json.loads(body)
+        if 'error' in answer:
+            raise RuntimeError(answer['error'].get('message', answer['error']))
+        return answer['result']
+
+
+def call(function: str, arguments: dict, read_only: bool = False, document: str = None):
+    """Run api.<function>(**arguments) in Fusion and return its result."""
+    marker = f'@@{uuid.uuid4().hex}@@'  # other output may end up in the same response
+    script = SCRIPT.format(root=str(Path(__file__).resolve().parent), marker=marker,
+                           function=function, document=document, arguments=json.dumps(arguments))
+    result = Mcp(URL).request('tools/call', {
+        'name': 'fusion_mcp_execute',
+        'arguments': {'featureType': 'script', 'object': {'script': script, 'readOnly': read_only}}})
+    text = '\n'.join(c.get('text', '') for c in result.get('content', []))
+    try:
+        text = json.loads(text).get('message') or text
+    except (ValueError, AttributeError):
+        pass
+    for line in text.splitlines():
+        if marker in line:
+            return json.loads(line.split(marker, 1)[1])
+    raise RuntimeError(text or json.dumps(result))
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Control the Fusion AutoExporter from the command line.')
+    parser.add_argument('--doc', help='fail unless this design is the active one (put before the command)')
+    commands = parser.add_subparsers(dest='command', required=True)
+
+    p = commands.add_parser('parts', help='list the parts and their print bed faces')
+    p.add_argument('--faces', type=int, default=0, metavar='N', help='also list the N largest planar faces per part')
+    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
+
+    p = commands.add_parser('mark', help='set the print bed face of a part')
+    p.add_argument('part', nargs='?', help='part name, together with --down')
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument('--down', choices=['+x', '-x', '+y', '-y', '+z', '-z'],
+                       help='model direction that points to the bed (write --down=-z)')
+    group.add_argument('--face', help='face token from "parts --faces"')
+    p.add_argument('--save', action='store_true', help='save the design afterwards (new version)')
+
+    p = commands.add_parser('unmark', help='remove the print bed face of a part')
+    p.add_argument('part')
+    p.add_argument('--save', action='store_true')
+
+    commands.add_parser('save', help='save the design (new version)')
+
+    p = commands.add_parser('export', help='export STL files and pictures')
+    p.add_argument('--out', required=True, help='export folder')
+    what = p.add_mutually_exclusive_group()
+    what.add_argument('--visible', action='store_const', const='visible', dest='select',
+                      help='everything visible instead of everything with a print bed face')
+    what.add_argument('--part', action='append', dest='only', metavar='NAME',
+                      help='only this part (repeatable, no assembly pictures)')
+    for flag, help_text in (('stl', 'STL files'), ('png', 'part pictures'), ('zsb', 'assembly pictures'),
+                            ('full', 'picture of the full assembly')):
+        p.add_argument(f'--no-{flag}', action='store_false', dest=flag, help=f'no {help_text}')
+    for flag in ('stl-dir', 'png-dir', 'zsb-dir'):
+        p.add_argument(f'--{flag}', help='sub folder of --out')
+    p.add_argument('--full-name', help='file name of the full assembly picture')
+    p.add_argument('--width', type=int)
+    p.add_argument('--height', type=int)
+    p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'wireframe', 'shaded_perspective'])
+    p.add_argument('--keep-scale', action='store_false', dest='zoom_to_fit', help='one zoom level for all pictures')
+    p.add_argument('--transparent', action='store_true', help='pictures without background')
+    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
+
+    arguments = {k: v for k, v in vars(parser.parse_args()).items() if v is not None}
+    command = arguments.pop('command')
+    document = arguments.pop('doc', None)
+    if command == 'mark' and 'down' in arguments and 'part' not in arguments:
+        parser.error('--down needs a part name')
+    if 'out' in arguments:
+        arguments['out'] = str(Path(arguments['out']).expanduser().resolve())
+    save = command != 'save' and arguments.pop('save', False)
+
+    try:
+        result = call(command, arguments, read_only=command == 'parts', document=document)
+        if save:
+            result.update(call('save', {}, document=document))
+    except OSError as error:
+        sys.exit(f'Fusion MCP server not reachable at {URL}: {error}')
+    except RuntimeError as error:
+        sys.exit(str(error))
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

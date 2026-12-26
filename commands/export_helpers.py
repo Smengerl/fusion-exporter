@@ -313,15 +313,21 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       width: int, height: int,
                       visualization_mode: str = DEFAULT_MODE,
                       zoom_to_fit_each: bool = True,
-                      transparent_background: bool = False):
+                      transparent_background: bool = False,
+                      only: Optional[Set[str]] = None,
+                      show_progress: bool = True) -> dict:
+    """Export the selection and return a report. No dialogs apart from the optional progress bar.
+
+    With `only` (part names) every other part and all assembly pictures of the selection are left out.
+    """
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
     state = ViewState(viewport, ao.root_comp)  # restored when the export is done
     try:
-        _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
+        return _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
                            components, include_referenced_components,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
-                           export_png, png_path, width, height)
+                           export_png, png_path, width, height, only, show_progress)
     finally:
         state.restore()
 
@@ -366,25 +372,28 @@ def _export_components(ao, view: ViewSettings, components: list,
                        export_zsb: bool, zsb_path: Path,
                        full_zsb_export: bool, full_zsb_name: str,
                        export_png: bool, png_path: Path,
-                       width: int, height: int):
+                       width: int, height: int,
+                       only: Optional[Set[str]], show_progress: bool) -> dict:
 
     root = ao.root_comp
     parts, assemblies, skipped = collect_parts(components, include_referenced_components)
+    if only is not None:
+        parts, assemblies, skipped = [p for p in parts if p.name in only], [], 0
     total = len(parts) + len(assemblies)
 
-    dlg = ao.ui.createProgressDialog()
-    dlg.cancelButtonText = 'Cancel'
-    dlg.isBackgroundTranslucent = False
-    dlg.isCancelButtonShown = True
-    dlg.show('Exporting', '%p%% (%v of %m exported)', 0, max(total, 1), 1)
+    dlg = None
+    if show_progress:
+        dlg = ao.ui.createProgressDialog()
+        dlg.cancelButtonText = 'Cancel'
+        dlg.isBackgroundTranslucent = False
+        dlg.isCancelButtonShown = True
+        dlg.show('Exporting', '%p%% (%v of %m exported)', 0, max(total, 1), 1)
 
     ao.ui.activeSelections.clear() # Make sure no components are selected
     ao.design.activateRootComponent() # Ensure root component is active = no component is selected and hence blue
 
-    zsb_exported = 0
-    stl_exported = 0
+    zsb_files, stl_files, png_files = [], [], []
     stl_turned = 0
-    png_exported = 0
     without_print_face = []
 
     included = collect_included_occurrences(root, include_referenced_components)
@@ -398,13 +407,14 @@ def _export_components(ao, view: ViewSettings, components: list,
     if full_zsb_export:
         full_zsb = str((zsb_path / f"{full_zsb_name}.png").resolve())
         export_full_assembly_image(full_zsb, width, height, view, included)
-        zsb_exported += 1
+        zsb_files.append(full_zsb)
 
     # Export each part to STL and PNG, turned onto its print bed face if it has one
     for part in parts:
-        if dlg.wasCancelled:
-            break
-        dlg.progressValue += 1
+        if dlg:
+            if dlg.wasCancelled:
+                break
+            dlg.progressValue += 1
         normal = face_normal(part.face)
 
         if export_stl:
@@ -413,7 +423,7 @@ def _export_components(ao, view: ViewSettings, components: list,
                 export_body_stl_to_file(out_stl, part.body)
             else:
                 export_stl_to_file(out_stl, part.occ)
-            stl_exported += 1
+            stl_files.append(out_stl)
             if normal:
                 orient_stl(Path(out_stl), Path(out_stl), normal)
                 stl_turned += 1
@@ -426,22 +436,37 @@ def _export_components(ao, view: ViewSettings, components: list,
                 export_body_png_to_file(out_png, part.body, width, height, view, normal)
             else:
                 export_png_to_file(out_png, part.occ, width, height, view, normal)
-            png_exported += 1
+            png_files.append(out_png)
 
     # Assemblies WITHOUT own bodies -> export only as ZSB PNG
     for occ in assemblies:
-        if dlg.wasCancelled:
-            break
-        dlg.progressValue += 1
+        if dlg:
+            if dlg.wasCancelled:
+                break
+            dlg.progressValue += 1
         if export_zsb:
             out_zsb = str((zsb_path / f"{sanitize_filename(occ.component.name)}.png").resolve())
             export_png_to_file(out_zsb, occ, width, height, view)
-            zsb_exported += 1
+            zsb_files.append(out_zsb)
 
-    dlg.hide()
-    print_report = ''
-    if export_stl:
-        print_report = f"\n\n{stl_turned} of {stl_exported} STL turned to print orientation."
-        if without_print_face:
-            print_report += f"\nWARNING, no print bed face: {', '.join(without_print_face)}"
-    ao.ui.messageBox(f"Export finished.\n{len(parts) + len(assemblies) + skipped} items selected of which {skipped} were skipped.\n\n{stl_exported} STL exported.\n{zsb_exported} ZSB exported.\n{png_exported} PNG exported.{print_report}")  # type: ignore
+    if dlg:
+        dlg.hide()
+    return {
+        'selected': len(parts) + len(assemblies) + skipped,
+        'skipped': skipped,
+        'stl': stl_files,
+        'png': png_files,
+        'zsb': zsb_files,
+        'turned': stl_turned,
+        'without_print_face': without_print_face,
+    }
+
+
+def report_text(report: dict) -> str:
+    text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
+            f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
+    if report['stl']:
+        text += f"\n\n{report['turned']} of {len(report['stl'])} STL turned to print orientation."
+        if report['without_print_face']:
+            text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
+    return text

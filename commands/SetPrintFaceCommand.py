@@ -63,6 +63,14 @@ def update_selection_set():
         design.selectionSets.add(faces, SELECTION_SET_NAME)
 
 
+def set_marks(faces):
+    """Mark these faces (keyed by part), replacing earlier marks of the same parts."""
+    remove_marks(faces)
+    for face in faces.values():
+        face.attributes.add(export_helpers.PRINT_FACE_GROUP, export_helpers.PRINT_FACE_NAME, '1')
+    update_selection_set()
+
+
 def part_names(faces) -> str:
     root = apper.AppObjects().design.rootComponent
     return ', '.join(
@@ -83,10 +91,7 @@ class SetPrintFaceCommand(apper.Fusion360CommandBase):
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
         faces = picked_faces(inputs)
-        remove_marks(faces)  # replace earlier marks of the same parts
-        for face in faces.values():
-            face.attributes.add(export_helpers.PRINT_FACE_GROUP, export_helpers.PRINT_FACE_NAME, '1')
-        update_selection_set()
+        set_marks(faces)
         apper.AppObjects().ui.messageBox(
             f'Print bed face set for: {part_names(faces)}\n\nSave the design to keep it.')
 

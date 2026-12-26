@@ -11,6 +11,7 @@ Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commi
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Command line](#command-line)
 - [Requirements](#requirements)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -132,6 +133,27 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 <img src="./images/dialog_folders.png" alt="Folders and names chapter" width="380" />
 
 After pressing OK you choose the export folder. The design grid and ground shadows cannot be controlled through Fusion's API, so they keep your current Fusion settings. After the export, visibility, visual style and camera are restored.
+
+## Command line
+
+`fusion_export.py` does the same without the dialog, for scripts and AI agents. It needs Python 3, no packages, and a running Fusion with the MCP server switched on (**Preferences > General > API > Fusion MCP Server**). It runs the code of this folder inside Fusion, so the add-in does not have to be started.
+
+```bash
+./fusion_export.py parts --faces 4                 # parts, their bed face and largest planar faces
+./fusion_export.py mark lower_part --down=-z       # outermost face pointing to model -Z lies on the bed
+./fusion_export.py mark --face "<token>" --save    # or a face from "parts --faces", and save the design
+./fusion_export.py export --out print/             # everything with a print bed face
+./fusion_export.py export --out print/ --visible   # everything visible
+./fusion_export.py export --out print/ --part lower_part --no-png
+```
+
+`./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
+
+- It works on the **active** design. Add `--doc NAME` before the command (`./fusion_export.py --doc my_design export ...`) to fail instead of exporting the wrong one.
+- Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are listed in `without_print_face`; that is not a failure.
+- Marks are only kept once the design is saved (`--save` or `save`). This creates a new version.
+- The MCP server has no login: every program on your computer can use it.
+- Another server address can be set in `FUSION_MCP_URL`.
 
 ## Requirements
 

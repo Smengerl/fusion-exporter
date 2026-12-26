@@ -1,5 +1,8 @@
-import adsk.core
+import sys
+import time
 import traceback
+
+import adsk.core
 
 from ..apper import apper
 
@@ -9,6 +12,12 @@ from .ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
 class ExportDocumentSavedEvent(apper.Fusion360DocumentEvent):
 
     def document_event_received(self, event_args, document):
+        # A save by the CLI (api.save) must not open a dialog that nobody answers.
+        name, until = getattr(sys, 'autoexporter_silent_save', (None, 0))
+        if name == document.name and time.time() < until:
+            del sys.autoexporter_silent_save
+            return
+
         ao = apper.AppObjects()
 
         prompt = (f"Document '{document.name}' was saved. Export?\n\n"
