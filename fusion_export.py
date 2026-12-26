@@ -163,6 +163,9 @@ def main():
     except RuntimeError as error:
         sys.exit(str(error))
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if result.get('without_print_face'):
+        print(f'WARNING: no print bed face, exported in assembly position: {", ".join(result["without_print_face"])}',
+              file=sys.stderr)
 
 
 if __name__ == '__main__':

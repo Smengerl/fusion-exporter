@@ -433,6 +433,8 @@ def _export_components(ao, view: ViewSettings, components: list,
                 break
             dlg.progressValue += 1
         normal = face_normal(part.face) if orient else None
+        if orient and not normal and (export_stl or export_png):
+            without_print_face.append(part.name)
 
         if export_stl:
             out_stl = str((stl_path / f"{part.name}.stl").resolve())
@@ -444,8 +446,6 @@ def _export_components(ao, view: ViewSettings, components: list,
             if normal:
                 orient_stl(Path(out_stl), Path(out_stl), normal)
                 stl_turned += 1
-            elif orient:
-                without_print_face.append(part.name)
 
         if export_png:
             out_png = str((png_path / f"{part.name}.png").resolve())
@@ -483,10 +483,10 @@ def _export_components(ao, view: ViewSettings, components: list,
 def report_text(report: dict) -> str:
     text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
             f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
+    if report['without_print_face']:
+        text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
     if report['stl'] and not report['oriented']:
         text += "\n\nSTL kept in assembly position."
     elif report['stl']:
         text += f"\n\n{report['turned']} of {len(report['stl'])} STL turned to print orientation."
-        if report['without_print_face']:
-            text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
     return text

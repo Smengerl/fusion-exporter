@@ -207,7 +207,7 @@ The options of the dialog and their command line counterparts:
 - Width and height must be 100 to 8000, and at least one kind of file has to be left switched on.
 - A call that gets no answer within 15 minutes fails, but Fusion may still be working on it.
 - It works on the **active** design. Add `--doc NAME` before the command (`./fusion_export.py --doc my_design export ...`) to fail instead of exporting the wrong one.
-- Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are listed in `without_print_face`; that is not a failure.
+- Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are exported in assembly position, listed in `without_print_face` and named in a warning on stderr; the exit code stays 0. With `--no-orient` there is no warning.
 - Marks are only kept once the design is saved (`--save` or `save`). This creates a new version.
 - The MCP server has no login: every program on your computer can use it.
 - Another server address can be set in `FUSION_MCP_URL`.
