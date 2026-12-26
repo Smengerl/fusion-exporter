@@ -125,7 +125,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Option | Description |
 | --- | --- |
 | Width / Height | Picture size in pixels (100 to 8000). |
-| Visualization | *Current Fusion settings*, or a predefined mode with a preview picture: *Line drawing, visible edges*, *Shaded, visible edges*, *Wireframe* (all with orthographic camera) and *Shaded, perspective*. |
+| Visualization | *Current Fusion settings*, or a predefined mode with a preview picture: *Line drawing, visible edges*, *Shaded, visible edges*, *Shaded, hidden edges*, *Wireframe* (all with orthographic camera) and *Shaded, perspective*. |
 | Zoom to fit for every picture | On: every picture is fitted on its own. Off: the full assembly is fitted once and all pictures use this zoom, so parts keep their relative scale. |
 | Transparent background | PNGs with alpha channel. Line drawing and wireframe have no filled faces and are see-through as well; use *Shaded, visible edges* for filled shapes. |
 
@@ -201,7 +201,7 @@ The options of the dialog and their command line counterparts:
 | `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |
 | `--width`, `--height` | 800, 600 | picture size in pixels |
-| `--visual` | `current` | `current`, `line_drawing`, `shaded_edges`, `wireframe`, `shaded_perspective` |
+| `--visual` | `current` | `current`, `line_drawing`, `shaded_edges`, `shaded_hidden_edges`, `wireframe`, `shaded_perspective` |
 | `--keep-scale` | off | one zoom level for all pictures |
 | `--transparent` | off | pictures without background |
 | `--stl-dir`, `--png-dir`, `--zsb-dir` | `/stl`, `/png`, `/zsb` | sub folders of `--out` |
