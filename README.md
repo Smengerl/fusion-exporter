@@ -73,9 +73,11 @@ The exporter creates a repository-ready structure with exported binaries and pre
 - A folder with preview images for the same parts, shown as they lie on the print bed
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
 
+**Set print bed face**, **Do not print** and **Print again** are also in the quick access toolbar at the top of the window.
+
 ### Which parts are printed
 
-Every part is printed unless you exclude it: start **Do not print** and click any face of each part (**Print again** undoes it). Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting.
+Every part is printed unless you exclude it: start **Do not print** and pick components in the browser or click the parts (**Print again** undoes it; an assembly stands for all parts in it). Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting.
 
 ### Print orientation
 

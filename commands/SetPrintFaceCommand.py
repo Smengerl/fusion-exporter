@@ -100,6 +100,33 @@ def owner(face):
     return body if component.id == apper.AppObjects().design.rootComponent.id else component
 
 
+def targets(entities) -> list:
+    """The parts behind picked faces, bodies or components. An assembly stands for all parts in it."""
+    root = apper.AppObjects().design.rootComponent
+    found = {}
+
+    def add(target):
+        found[export_helpers.part_key(target)] = target
+
+    for entity in entities:
+        face = adsk.fusion.BRepFace.cast(entity)
+        body = face.body if face else adsk.fusion.BRepBody.cast(entity)
+        if body:
+            body = body.nativeObject or body
+            add(body if body.parentComponent.id == root.id else body.parentComponent)
+            continue
+        occurrence = adsk.fusion.Occurrence.cast(entity)
+        if not occurrence:
+            continue
+        pending = [occurrence]
+        while pending:
+            current = pending.pop()
+            if export_helpers.is_exportable_component(current):
+                add(current.component)
+            pending += list(current.childOccurrences)
+    return list(found.values())
+
+
 def set_marks(faces):
     """Mark these faces (keyed by part), replacing earlier marks of the same parts.
 
@@ -162,15 +189,19 @@ class _PrintableCommand(apper.Fusion360CommandBase):
 
     def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
         selection = command.commandInputs.addSelectionInput(
-            FACES_INPUT_ID, 'Parts', 'Click any face of each part')
-        selection.addSelectionFilter(adsk.core.SelectionCommandInput.Faces)
+            FACES_INPUT_ID, 'Parts', 'Pick components in the browser or click the parts')
+        for selection_filter in (adsk.core.SelectionCommandInput.Occurrences,
+                                 adsk.core.SelectionCommandInput.SolidBodies,
+                                 adsk.core.SelectionCommandInput.Faces):
+            selection.addSelectionFilter(selection_filter)
         selection.setSelectionLimits(1, 0)
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
-        faces = picked_faces(inputs)
-        set_printable([owner(face) for face in faces.values()], self.PRINTABLE)
+        selection = adsk.core.SelectionCommandInput.cast(inputs.itemById(FACES_INPUT_ID))
+        parts = targets([selection.selection(i).entity for i in range(selection.selectionCount)])
+        set_printable(parts, self.PRINTABLE)
         apper.AppObjects().ui.messageBox(
-            f'{self.MESSAGE}: {part_names(faces)}\n\nSave the design to keep it.')
+            f'{self.MESSAGE}: {", ".join(part.name for part in parts)}\n\nSave the design to keep it.')
 
 
 class ExcludeFromPrintCommand(_PrintableCommand):

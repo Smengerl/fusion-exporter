@@ -75,7 +75,7 @@ try:
             'workspace': 'FusionSolidEnvironment',
             'toolbar_tab_id': 'ToolsTab',
             'toolbar_panel_id': 'SolidScriptsAddinsPanel',
-            'cmd_resources': 'visibility',
+            'cmd_resources': 'bedface',
             'command_promoted': True,
             'cmd_id': SetPrintFaceCommand.CMD_ID,
             'debug': config.DEBUG,
@@ -97,9 +97,9 @@ try:
         }
     )
 
-    for name, command_class, description in (
-            ('Do not print', ExcludeFromPrintCommand, 'Exclude the picked parts from the print export.'),
-            ('Print again', IncludeInPrintCommand, 'Include the picked parts in the print export again.')):
+    for name, command_class, icon, description in (
+            ('Do not print', ExcludeFromPrintCommand, 'print_exclude', 'Exclude the picked parts from the print export.'),
+            ('Print again', IncludeInPrintCommand, 'print_include', 'Include the picked parts in the print export again.')):
         my_addin.add_command(
             name,
             command_class,
@@ -108,8 +108,26 @@ try:
                 'workspace': 'FusionSolidEnvironment',
                 'toolbar_tab_id': 'ToolsTab',
                 'toolbar_panel_id': 'SolidScriptsAddinsPanel',
-                'cmd_resources': 'visibility',
+                'cmd_resources': icon,
                 'command_promoted': True,
+                'cmd_id': command_class.CMD_ID,
+                'debug': config.DEBUG,
+            }
+        )
+
+    # The same three in the quick access toolbar, so they are one click away in every tab.
+    for name, command_class, icon, description in (
+            ('Set print bed face', SetPrintFaceCommand, 'bedface', 'Pick the faces that lie on the print bed.'),
+            ('Do not print', ExcludeFromPrintCommand, 'print_exclude', 'Exclude the picked parts from the print export.'),
+            ('Print again', IncludeInPrintCommand, 'print_include', 'Include the picked parts in the print export again.')):
+        my_addin.add_command(
+            name,
+            command_class,
+            {
+                'cmd_description': description,
+                'workspace': 'FusionSolidEnvironment',
+                'cmd_resources': icon,
+                'command_in_qat_bar': True,
                 'cmd_id': command_class.CMD_ID,
                 'debug': config.DEBUG,
             }
