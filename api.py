@@ -58,6 +58,7 @@ def parts(include_referenced: bool = False, faces: int = 0) -> dict:
     for part in _all_parts(include_referenced):
         bodies = [part.body] if part.body else list(part.occ.bRepBodies)
         entry = {'name': part.name,
+                 'print': part.printable,
                  'visible': any(body.isVisible for body in bodies),
                  'print_face': _face_info(part.face) if part.face else None}
         if faces:
@@ -101,6 +102,13 @@ def unmark(part: str) -> dict:
     return {'removed': removed}
 
 
+def set_printable(names: list, printable: bool) -> dict:
+    """Include parts in the print or exclude them from it."""
+    found = [_part(name) for name in names]  # fails on a typo before anything is changed
+    marks.set_printable([part.body or part.occ.component for part in found], printable)
+    return {'printed' if printable else 'not_printed': names}
+
+
 def save(description: str = 'AutoExporter: print bed faces') -> dict:
     document = apper.AppObjects().app.activeDocument
     sys.autoexporter_silent_save = (document.name, time.time() + 120)  # no "Export on save" question
@@ -109,7 +117,7 @@ def save(description: str = 'AutoExporter: print bed faces') -> dict:
     return {'saved': document.name}
 
 
-def export(out: str, select: str = 'marked', only: list = None,
+def export(out: str, select: str = 'print', only: list = None,
            stl: bool = True, png: bool = True, zsb: bool = True, full: bool = True,
            stl_dir: str = config.STL_SUB_PATH_DEFAULT_VALUE,
            png_dir: str = config.PNG_SUB_PATH_DEFAULT_VALUE,
@@ -119,7 +127,10 @@ def export(out: str, select: str = 'marked', only: list = None,
            height: int = config.IMAGE_HEIGHT_DEFAULT_VALUE,
            visual: str = config.VISUALIZATION_MODE_DEFAULT_VALUE,
            zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False, orient: bool = True) -> dict:
-    """Export the marked (default) or visible parts, or exactly the parts named in `only`."""
+    """Export every part to be printed (default), only those with a bed face ('marked') or the visible ones.
+
+    `only` names exactly the parts to export, whether they are printed or not.
+    """
     _design()
     if not (stl or png or zsb or full):
         raise ValueError('Nothing to export: STL files and all pictures are switched off')
@@ -138,11 +149,12 @@ def export(out: str, select: str = 'marked', only: list = None,
     elif select == 'visible':
         entities = export_helpers.visible_entities(include_referenced)
         if not entities and not full:
-            raise ValueError('Nothing is visible')
+            raise ValueError('No visible part is to be printed')
     else:
-        entities = export_helpers.marked_entities(include_referenced)
+        entities = export_helpers.printable_entities(include_referenced, marked_only=select == 'marked')
         if not entities:
-            raise ValueError('No part has a print bed face. Mark one first or select the visible parts.')
+            raise ValueError('No part has a print bed face.' if select == 'marked'
+                             else 'No part is to be printed.')
 
     base = Path(out)
     if not base.is_absolute():

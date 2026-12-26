@@ -59,7 +59,7 @@ print/
 
 1. Open the design you want to export in Fusion 360.
 2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar).
-3. Choose **Export all with print bed face** (everything marked, hidden or not) or **Export all visible**. You can change the selection in the dialog.
+3. Choose **Export all parts to print** (everything not excluded from print, hidden or not) or **Export all visible**. You can change the selection in the dialog.
 4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
 <img src="./images/toolbar_integration.png" height="200" />
@@ -72,6 +72,10 @@ The exporter creates a repository-ready structure with exported binaries and pre
 - A folder containing one `.stl` file per exported component that contains bodies, and one per exported body of the root component. Parts with a print bed face are turned for printing
 - A folder with preview images for the same parts, shown as they lie on the print bed
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
+
+### Which parts are printed
+
+Every part is printed unless you exclude it: start **Do not print** and click any face of each part (**Print again** undoes it). Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting.
 
 ### Print orientation
 
@@ -97,7 +101,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 
 | Option | Description |
 | --- | --- |
-| Selection | Components and root bodies to export. Preselected: everything with a print bed face, or everything visible, depending on the command. |
+| Selection | Components and root bodies to export. Preselected: all parts to print, or the visible ones of them, depending on the command. |
 | Referenced components | Also export referenced components, for example screws. Off by default. |
 
 <img src="./images/dialog_components.png" alt="Components chapter" width="380" />
@@ -159,8 +163,9 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 | `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
+| `exclude PART...`, `include PART...` | Sets whether parts are printed. `parts` shows it as `print`. Take `--save`. |
 | `save` | Saves the design. `mark` and `unmark` also take `--save`. |
-| `export --out DIR` | Exports everything with a print bed face. `--visible` takes everything visible, `--part NAME` (repeatable) only these parts, without assembly pictures. |
+| `export --out DIR` | Exports all parts to print, also hidden ones. `--marked` takes only those with a bed face, `--visible` only visible ones, `--part NAME` (repeatable) exactly these, without assembly pictures. |
 
 Part names are those listed by `parts`; they are also the file names.
 
@@ -191,7 +196,7 @@ The options of the dialog and their command line counterparts:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--marked`, `--visible`, `--part NAME` | `--marked` | parts with a bed face, everything visible, or only the named parts |
+| `--marked`, `--visible`, `--part NAME` | all parts to print | only parts with a bed face, only visible ones, or exactly the named ones (also excluded ones) |
 | `--referenced` | off | include referenced components |
 | `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |

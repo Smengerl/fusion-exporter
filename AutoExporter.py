@@ -14,6 +14,7 @@ try:
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
     from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
+    from .commands.SetPrintFaceCommand import ExcludeFromPrintCommand, IncludeInPrintCommand
 
     # Various Application event samples
     from .commands.ExportDocumentSavedEvents import ExportDocumentSavedEvent
@@ -25,10 +26,10 @@ try:
 
 
     my_addin.add_command(
-        'Export all with print bed face',
+        'Export all parts to print',
         ExportMarkedStlPngCommand,
         {
-            'cmd_description': 'Export everything that has a print bed face, turned for printing',
+            'cmd_description': 'Export every part that is not excluded from print, turned for printing',
             'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
             'toolbar_tab_id': 'ToolsTab', # Add to default tools tab
             'toolbar_panel_id': 'SolidScriptsAddinsPanel', # Add to Add in section in tools tab
@@ -95,6 +96,24 @@ try:
             'debug': config.DEBUG,
         }
     )
+
+    for name, command_class, description in (
+            ('Do not print', ExcludeFromPrintCommand, 'Exclude the picked parts from the print export.'),
+            ('Print again', IncludeInPrintCommand, 'Include the picked parts in the print export again.')):
+        my_addin.add_command(
+            name,
+            command_class,
+            {
+                'cmd_description': description,
+                'workspace': 'FusionSolidEnvironment',
+                'toolbar_tab_id': 'ToolsTab',
+                'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+                'cmd_resources': 'visibility',
+                'command_promoted': True,
+                'cmd_id': command_class.CMD_ID,
+                'debug': config.DEBUG,
+            }
+        )
 
     app = adsk.core.Application.cast(adsk.core.Application.get())
     ui = app.userInterface

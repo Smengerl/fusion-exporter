@@ -110,15 +110,20 @@ def main():
     p.add_argument('part')
     p.add_argument('--save', action='store_true')
 
+    for name, help_text in (('exclude', 'do not print these parts'), ('include', 'print these parts again')):
+        p = commands.add_parser(name, help=help_text)
+        p.add_argument('names', nargs='+', metavar='PART')
+        p.add_argument('--save', action='store_true')
+
     commands.add_parser('save', help='save the design (new version)')
 
     p = commands.add_parser('export', help='export STL files and pictures')
     p.add_argument('--out', required=True, help='export folder')
     what = p.add_mutually_exclusive_group()
     what.add_argument('--marked', action='store_const', const='marked', dest='select',
-                      help='everything with a print bed face (default)')
+                      help='only parts with a print bed face')
     what.add_argument('--visible', action='store_const', const='visible', dest='select',
-                      help='everything visible instead of everything with a print bed face')
+                      help='only visible parts instead of all parts to print')
     what.add_argument('--part', action='append', dest='only', metavar='NAME',
                       help='only this part (repeatable, no assembly pictures)')
     for flag, help_text in (('stl', 'STL files'), ('png', 'part pictures'), ('zsb', 'assembly pictures'),
@@ -146,6 +151,10 @@ def main():
     if 'out' in arguments:
         arguments['out'] = str(Path(arguments['out']).expanduser().resolve())
     save = command != 'save' and arguments.pop('save', False)
+
+    if command in ('exclude', 'include'):
+        arguments['printable'] = command == 'include'
+        command = 'set_printable'
 
     try:
         result = call(command, arguments, read_only=command == 'parts', document=document)
