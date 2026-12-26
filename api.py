@@ -89,6 +89,9 @@ def mark(part: str = None, down: str = None, face: str = None) -> dict:
         chosen = max(candidates)[3]
     info = _face_info(chosen)
     native = chosen.nativeObject or chosen
+    linked = marks.linked_names({None: native})
+    if linked:
+        raise ValueError(f'Linked components cannot be marked: {linked}')
     name = marks.part_names({marks.part(native): native})
     marks.set_marks({marks.part(native): native})
     return {'marked': name, 'face': info}

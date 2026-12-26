@@ -77,7 +77,7 @@ The exporter creates a repository-ready structure with exported binaries and pre
 
 ### Which parts are printed
 
-Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting.
+Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) can neither be excluded nor get a print bed face.
 
 ### Print orientation
 

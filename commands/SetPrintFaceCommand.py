@@ -132,6 +132,13 @@ def targets(entities) -> list:
     return [target for key, target in found.items() if key[0] == 'body' or key[1] not in linked]
 
 
+def linked_names(faces) -> str:
+    """The linked components among these faces. findAttributes() does not return marks set on them."""
+    design = apper.AppObjects().design
+    return ', '.join(sorted({face.body.parentComponent.name for face in faces.values()
+                             if face.body.parentComponent.parentDesign != design}))
+
+
 def set_marks(faces):
     """Mark these faces (keyed by part), replacing earlier marks of the same parts.
 
@@ -164,6 +171,10 @@ class SetPrintFaceCommand(apper.Fusion360CommandBase):
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
         faces = picked_faces(inputs)
+        linked = linked_names(faces)
+        if linked:
+            apper.AppObjects().ui.messageBox(f'Nothing marked: linked components cannot be marked: {linked}')
+            return
         set_marks(faces)
         apper.AppObjects().ui.messageBox(
             f'Print bed face set for: {part_names(faces)}\n\nSave the design to keep it.')
