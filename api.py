@@ -118,7 +118,7 @@ def export(out: str, select: str = 'marked', only: list = None,
            width: int = config.IMAGE_WIDTH_DEFAULT_VALUE,
            height: int = config.IMAGE_HEIGHT_DEFAULT_VALUE,
            visual: str = config.VISUALIZATION_MODE_DEFAULT_VALUE,
-           zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False) -> dict:
+           zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False, orient: bool = True) -> dict:
     """Export the marked (default) or visible parts, or exactly the parts named in `only`."""
     _design()
     if only:
@@ -149,6 +149,6 @@ def export(out: str, select: str = 'marked', only: list = None,
         entities, include_referenced,
         stl, paths['stl'], zsb, paths['zsb'], full, full_name, png, paths['png'],
         width, height, visualization.normalize_mode(visual), zoom_to_fit, transparent,
-        only=set(only) if only else None, show_progress=False)
+        only=set(only) if only else None, show_progress=False, orient=orient)
     report['document'] = apper.AppObjects().app.activeDocument.name
     return report

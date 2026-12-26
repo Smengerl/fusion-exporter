@@ -123,6 +123,8 @@ def main():
     for flag in ('stl-dir', 'png-dir', 'zsb-dir'):
         p.add_argument(f'--{flag}', help='sub folder of --out')
     p.add_argument('--full-name', help='file name of the full assembly picture')
+    p.add_argument('--no-orient', action='store_false', dest='orient',
+                   help='ignore print bed faces: STL and pictures stay in assembly position')
     p.add_argument('--width', type=int)
     p.add_argument('--height', type=int)
     p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'wireframe', 'shaded_perspective'])
