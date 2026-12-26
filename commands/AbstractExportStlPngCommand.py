@@ -270,7 +270,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.TRANSPARENT_BACKGROUND_KEY] = transparent
 
         # Delegate actual export logic to helper module
-        export_helpers.export_components(
+        report = export_helpers.export_components(
             components,
             include_referenced_components,
             export_stl, stl_path,
@@ -279,6 +279,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             export_png, png_path,
             w, h,
             mode, zoom_to_fit, transparent)
+        ao.ui.messageBox(export_helpers.report_text(report))  # type: ignore
 
 
     def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
