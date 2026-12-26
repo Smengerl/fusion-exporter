@@ -32,6 +32,7 @@ print/
 - Export parts and assemblies to common formats (STL and PNG previews)
 - Place exported files into a consistent GitHub-friendly folder structure
 - Integrates with the Fusion 360 GUI after installation
+- Can be controlled from the [command line](#command-line), without the dialog
 
 ## Installation
 
@@ -138,14 +139,50 @@ After pressing OK you choose the export folder. The design grid and ground shado
 
 `fusion_export.py` does the same without the dialog, for scripts and AI agents. It needs Python 3, no packages, and a running Fusion with the MCP server switched on (**Preferences > General > API > Fusion MCP Server**). It runs the code of this folder inside Fusion, so the add-in does not have to be started.
 
+### Typical run
+
+Open the design in Fusion, then, from the folder of this repository (or call the script with its full path; a relative `--out` refers to the folder you are in):
+
 ```bash
-./fusion_export.py parts --faces 4                 # parts, their bed face and largest planar faces
-./fusion_export.py mark lower_part --down=-z       # outermost face pointing to model -Z lies on the bed
-./fusion_export.py mark --face "<token>" --save    # or a face from "parts --faces", and save the design
-./fusion_export.py export --out print/             # everything with a print bed face
-./fusion_export.py export --out print/ --visible   # everything visible
-./fusion_export.py export --out print/ --part lower_part --no-png
+./fusion_export.py parts --faces 4                        # 1. which parts exist, which have no bed face?
+./fusion_export.py mark lower_part --down=-z              # 2. outermost face pointing to model -Z lies on the bed
+./fusion_export.py save                                   # 3. keep the marks (new version of the design)
+./fusion_export.py export --out ~/my_project/print        # 4. STL files and pictures
 ```
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `parts [--faces N] [--referenced]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
+| `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
+| `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
+| `unmark PART` | Removes the mark. |
+| `save` | Saves the design. `mark` and `unmark` also take `--save`. |
+| `export --out DIR` | Exports everything with a print bed face. `--visible` takes everything visible, `--part NAME` (repeatable) only these parts, without assembly pictures. |
+
+Part names are those listed by `parts`; they are also the file names.
+
+`export` prints the written files:
+
+```json
+{
+  "selected": 1,
+  "skipped": 0,
+  "stl": ["/Users/me/my_project/print/stl/lower_part.stl"],
+  "png": ["/Users/me/my_project/print/png/lower_part.png"],
+  "zsb": ["/Users/me/my_project/print/zsb/full.png"],
+  "turned": 1,
+  "without_print_face": [],
+  "document": "my_design v3"
+}
+```
+
+### Use with AI agents
+
+An agent with a shell (for example Claude Code) calls the commands above. To choose a bed face it can look at the model through Fusion's own MCP server and then pass the direction or the face token to `mark`.
+
+### Good to know
 
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
 
