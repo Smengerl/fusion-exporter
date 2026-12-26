@@ -315,10 +315,12 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       zoom_to_fit_each: bool = True,
                       transparent_background: bool = False,
                       only: Optional[Set[str]] = None,
-                      show_progress: bool = True) -> dict:
+                      show_progress: bool = True,
+                      orient: bool = True) -> dict:
     """Export the selection and return a report. No dialogs apart from the optional progress bar.
 
     With `only` (part names) every other part and all assembly pictures of the selection are left out.
+    Without `orient` the print bed faces are ignored: STL and pictures stay in assembly position.
     """
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
@@ -327,7 +329,7 @@ def export_components(components: List[adsk.fusion.Occurrence],
         return _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
                            components, include_referenced_components,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
-                           export_png, png_path, width, height, only, show_progress)
+                           export_png, png_path, width, height, only, show_progress, orient)
     finally:
         state.restore()
 
@@ -373,7 +375,7 @@ def _export_components(ao, view: ViewSettings, components: list,
                        full_zsb_export: bool, full_zsb_name: str,
                        export_png: bool, png_path: Path,
                        width: int, height: int,
-                       only: Optional[Set[str]], show_progress: bool) -> dict:
+                       only: Optional[Set[str]], show_progress: bool, orient: bool) -> dict:
 
     root = ao.root_comp
     parts, assemblies, skipped = collect_parts(components, include_referenced_components)
@@ -415,7 +417,7 @@ def _export_components(ao, view: ViewSettings, components: list,
             if dlg.wasCancelled:
                 break
             dlg.progressValue += 1
-        normal = face_normal(part.face)
+        normal = face_normal(part.face) if orient else None
 
         if export_stl:
             out_stl = str((stl_path / f"{part.name}.stl").resolve())
@@ -427,7 +429,7 @@ def _export_components(ao, view: ViewSettings, components: list,
             if normal:
                 orient_stl(Path(out_stl), Path(out_stl), normal)
                 stl_turned += 1
-            else:
+            elif orient:
                 without_print_face.append(part.name)
 
         if export_png:

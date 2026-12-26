@@ -184,6 +184,23 @@ An agent with a shell (for example Claude Code) calls the commands above. To cho
 
 ### Good to know
 
+### Export options
+
+The options of the dialog and their command line counterparts:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--visible`, `--part NAME` | parts with a bed face | what to export |
+| `--referenced` | off | include referenced components |
+| `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
+| `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |
+| `--width`, `--height` | 800, 600 | picture size in pixels |
+| `--visual` | `current` | `current`, `line_drawing`, `shaded_edges`, `wireframe`, `shaded_perspective` |
+| `--keep-scale` | off | one zoom level for all pictures |
+| `--transparent` | off | pictures without background |
+| `--stl-dir`, `--png-dir`, `--zsb-dir` | `/stl`, `/png`, `/zsb` | sub folders of `--out` |
+| `--full-name` | `full` | file name of the full assembly picture |
+
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
 
 - It works on the **active** design. Add `--doc NAME` before the command (`./fusion_export.py --doc my_design export ...`) to fail instead of exporting the wrong one.
