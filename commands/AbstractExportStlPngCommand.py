@@ -28,6 +28,7 @@ VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
 TRANSPARENT_INPUT_ID = 'transparent_background_input_id'
+ORIENT_INPUT_ID = 'orient_input_id'
 COMPONENTS_GROUP_ID = 'components_group_id'
 WHAT_GROUP_ID = 'what_group_id'
 PICTURES_GROUP_ID = 'pictures_group_id'
@@ -88,6 +89,8 @@ def _sub_path_pref(pref: dict, key: str, default: str) -> str:
 
 def _print_parts(values: dict):
     """The selected parts as (name, bed face or None, bodies), if the export writes files that depend on it."""
+    if not values.get(ORIENT_INPUT_ID, config.ORIENT_DEFAULT_VALUE):
+        return []
     if not (values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
             or values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)):
         return []
@@ -251,6 +254,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
         zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
         transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
+        orient = bool(values.get(ORIENT_INPUT_ID, config.ORIENT_DEFAULT_VALUE))
 
         # Save preferences for next time (sub folders, not full paths)
         pref = app_context.get_preferences()
@@ -268,6 +272,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.VISUALIZATION_MODE_KEY] = mode
         pref[config.ZOOM_TO_FIT_KEY] = zoom_to_fit
         pref[config.TRANSPARENT_BACKGROUND_KEY] = transparent
+        pref[config.ORIENT_KEY] = orient
 
         # Delegate actual export logic to helper module
         report = export_helpers.export_components(
@@ -278,7 +283,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             full_zsb_export, full_zsb_name,
             export_png, png_path,
             w, h,
-            mode, zoom_to_fit, transparent)
+            mode, zoom_to_fit, transparent, orient=orient)
         ao.ui.messageBox(export_helpers.report_text(report))  # type: ignore
 
 
@@ -311,6 +316,11 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         zsb_box = what_group.children.addBoolValueInput(EXPORT_ZSB_INPUT_ID, 'Assembly pictures', True, '', pref[config.EXPORT_ZSB_KEY])
         zsb_box.tooltip = 'Pictures of components that contain further components'
         what_group.children.addBoolValueInput(EXPORT_FULL_ZSB_INPUT_ID, 'Include full assembly', True, '', pref[config.EXPORT_FULL_ZSB_KEY])
+
+        orient_box = what_group.children.addBoolValueInput(
+            ORIENT_INPUT_ID, 'Turn to print orientation', True, '', pref.get(config.ORIENT_KEY, config.ORIENT_DEFAULT_VALUE))
+        orient_box.tooltip = ('STL files and part pictures show each part lying on its print bed face. '
+                              'Off: everything stays in assembly position.')
 
         # --- Pictures ---------------------------------------------------------------------------
         pic_group = inputs.addGroupCommandInput(PICTURES_GROUP_ID, 'Pictures')

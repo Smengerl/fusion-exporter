@@ -58,6 +58,7 @@ def parts(include_referenced: bool = False, faces: int = 0) -> dict:
     for part in _all_parts(include_referenced):
         bodies = [part.body] if part.body else list(part.occ.bRepBodies)
         entry = {'name': part.name,
+                 'print': part.printable,
                  'visible': any(body.isVisible for body in bodies),
                  'print_face': _face_info(part.face) if part.face else None}
         if faces:
@@ -88,6 +89,9 @@ def mark(part: str = None, down: str = None, face: str = None) -> dict:
         chosen = max(candidates)[3]
     info = _face_info(chosen)
     native = chosen.nativeObject or chosen
+    linked = marks.linked_names({None: native})
+    if linked:
+        raise ValueError(f'Linked components cannot be marked: {linked}')
     name = marks.part_names({marks.part(native): native})
     marks.set_marks({marks.part(native): native})
     return {'marked': name, 'face': info}
@@ -95,10 +99,20 @@ def mark(part: str = None, down: str = None, face: str = None) -> dict:
 
 def unmark(part: str) -> dict:
     found = _part(part)
-    key = found.body.entityToken if found.body else found.occ.component.id
+    key = found.body.entityToken if found.body else export_helpers.component_key(found.occ.component)
     removed = marks.remove_marks({key: None})
     marks.update_selection_set()
     return {'removed': removed}
+
+
+def set_printable(names: list, printable: bool) -> dict:
+    """Include parts in the print or exclude them from it."""
+    found = [_part(name) for name in names]  # fails on a typo before anything is changed
+    linked = [part.name for part in found if part.occ and part.occ.isReferencedComponent]
+    if linked:
+        raise ValueError(f'Linked components cannot be switched: {", ".join(linked)}')
+    marks.set_printable([part.body or part.occ.component for part in found], printable)
+    return {'printed' if printable else 'not_printed': names}
 
 
 def save(description: str = 'AutoExporter: print bed faces') -> dict:
@@ -109,7 +123,7 @@ def save(description: str = 'AutoExporter: print bed faces') -> dict:
     return {'saved': document.name}
 
 
-def export(out: str, select: str = 'marked', only: list = None,
+def export(out: str, select: str = 'print', only: list = None,
            stl: bool = True, png: bool = True, zsb: bool = True, full: bool = True,
            stl_dir: str = config.STL_SUB_PATH_DEFAULT_VALUE,
            png_dir: str = config.PNG_SUB_PATH_DEFAULT_VALUE,
@@ -119,8 +133,19 @@ def export(out: str, select: str = 'marked', only: list = None,
            height: int = config.IMAGE_HEIGHT_DEFAULT_VALUE,
            visual: str = config.VISUALIZATION_MODE_DEFAULT_VALUE,
            zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False, orient: bool = True) -> dict:
-    """Export the marked (default) or visible parts, or exactly the parts named in `only`."""
+    """Export every part to be printed (default), only those with a bed face ('marked') or the visible ones.
+
+    `only` names exactly the parts to export, whether they are printed or not.
+    """
     _design()
+    if not (stl or png or zsb or full):
+        raise ValueError('Nothing to export: STL files and all pictures are switched off')
+    if not all(100 <= size <= config.IMAGE_MAX_SIZE for size in (width, height)):
+        raise ValueError(f'Width and height must be between 100 and {config.IMAGE_MAX_SIZE}')
+    for label, wanted, value in (('STL folder', stl, stl_dir), ('picture folder', png, png_dir),
+                                 ('assembly folder', zsb or full, zsb_dir), ('full assembly name', full, full_name)):
+        if wanted and not value.strip():
+            raise ValueError(f'The {label} must not be empty')
     if only:
         for name in only:
             _part(name)  # fail on a typo instead of silently exporting less
@@ -129,10 +154,13 @@ def export(out: str, select: str = 'marked', only: list = None,
         include_referenced, zsb, full = True, False, False
     elif select == 'visible':
         entities = export_helpers.visible_entities(include_referenced)
+        if not entities and not full:
+            raise ValueError('No visible part is to be printed')
     else:
-        entities = export_helpers.marked_entities(include_referenced)
+        entities = export_helpers.printable_entities(include_referenced, marked_only=select == 'marked')
         if not entities:
-            raise ValueError('No part has a print bed face. Mark one first or select the visible parts.')
+            raise ValueError('No part has a print bed face.' if select == 'marked'
+                             else 'No part is to be printed.')
 
     base = Path(out)
     if not base.is_absolute():

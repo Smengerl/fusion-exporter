@@ -112,13 +112,38 @@ def export_stl_to_file(file_name: str, occ: adsk.fusion.Occurrence):
 # A planar face marked with this attribute lies on the print bed (see SetPrintFaceCommand)
 PRINT_FACE_GROUP = 'AutoExporter'
 PRINT_FACE_NAME = 'printBed'
+# A part (root body, or component) with this attribute is not printed. Everything else is.
+NO_PRINT_NAME = 'noPrint'
+
+
+def component_key(component: adsk.fusion.Component) -> str:
+    """Tells components apart. Component.id alone does not: linked designs can share it (copies, standard parts)."""
+    design = component.parentDesign
+    if design == apper.AppObjects().design:
+        return component.id
+    return f'{design.parentDocument.dataFile.versionId}/{component.id}'
+
+
+def part_key(body_or_component) -> tuple:
+    """The key of a part in part_names() and excluded_parts()."""
+    body = adsk.fusion.BRepBody.cast(body_or_component)
+    return ('body', body.name) if body else ('component', component_key(body_or_component))
+
+
+def excluded_parts() -> set:
+    keys = set()
+    for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, NO_PRINT_NAME):
+        parent = adsk.fusion.BRepBody.cast(attribute.parent) or adsk.fusion.Component.cast(attribute.parent)
+        if parent:  # None if the body or component no longer exists
+            keys.add(part_key(parent))
+    return keys
 
 
 def print_face(occ: adsk.fusion.Occurrence):
     """The marked print bed face of this component (in assembly context), or None."""
     for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
         face = adsk.fusion.BRepFace.cast(attribute.parent)  # None if the face no longer exists
-        if face and face.body.parentComponent.id == occ.component.id:
+        if face and component_key(face.body.parentComponent) == component_key(occ.component):
             return face.createForAssemblyContext(occ)
     return None
 
@@ -144,23 +169,39 @@ def root_print_faces() -> dict:
 
 
 # One STL / picture: either a component (occ) or a body of the root component (body).
-Part = namedtuple('Part', 'name face occ body')
+Part = namedtuple('Part', 'name face occ body printable')
+
+
+def part_names() -> dict:
+    """File name of every part of the design, by part_key().
+
+    Assigned over all parts, so a part keeps its name whatever is selected.
+    """
+    root = apper.AppObjects().design.rootComponent
+    found = [(('body', body.name), body.name) for body in root.bRepBodies]
+    found += [(part_key(occ.component), occ.component.name)
+              for occ in root.allOccurrences if is_exportable_component(occ)]
+    names, used = {}, set()
+    for key, name in found:
+        if key in names:  # a further occurrence of the same component
+            continue
+        name = sanitize_filename(name)
+        stem, number = name, 1
+        while name.lower() in used:  # a body and a component of the same name must not share a file
+            number += 1
+            name = f'{stem}_{number}'
+        used.add(name.lower())
+        names[key] = name
+    return names
 
 
 def collect_parts(entities, include_referenced_components: bool):
     """Sort the selection into parts to export, assemblies to take a picture of and a number of skipped items."""
     marked = root_print_faces()
     parts, assemblies, skipped = [], [], 0
-    seen, names = set(), set()
-
-    def add(name, face, occ, body):
-        name = sanitize_filename(name)
-        stem, number = name, 1
-        while name.lower() in names:  # a body and a component of the same name must not share a file
-            number += 1
-            name = f'{stem}_{number}'
-        names.add(name.lower())
-        parts.append(Part(name, face, occ, body))
+    seen = set()
+    names = part_names()
+    excluded = excluded_parts()
 
     for entity in entities:
         if adsk.fusion.Component.cast(entity):
@@ -169,15 +210,16 @@ def collect_parts(entities, include_referenced_components: bool):
         if body and not body.assemblyContext:
             if body.entityToken not in seen:
                 seen.add(body.entityToken)
-                add(body.name, marked.get(body.name), None, body)
+                parts.append(Part(names[part_key(body)], marked.get(body.name), None, body, part_key(body) not in excluded))
             continue
         occ = body.assemblyContext if body else adsk.fusion.Occurrence.cast(entity)
-        if not occ or (occ.isReferencedComponent and not include_referenced_components) or occ.component.id in seen:
+        if not occ or (occ.isReferencedComponent and not include_referenced_components) or component_key(occ.component) in seen:
             skipped += 1
             continue
-        seen.add(occ.component.id)
+        seen.add(component_key(occ.component))
         if is_exportable_component(occ):
-            add(occ.component.name, print_face(occ), occ, None)
+            key = part_key(occ.component)
+            parts.append(Part(names[key], print_face(occ), occ, None, key not in excluded))
         elif is_zsb(occ):
             assemblies.append(occ)
         else:
@@ -186,26 +228,35 @@ def collect_parts(entities, include_referenced_components: bool):
 
 
 def visible_entities(include_referenced_components: bool) -> list:
-    """Everything that is visible: root bodies and occurrences at any depth."""
+    """Everything that is visible and to be printed: root bodies and occurrences at any depth."""
     root = apper.AppObjects().design.rootComponent
-    entities = [body for body in root.bRepBodies if body.isVisible]
+    excluded = excluded_parts()
+    entities = [body for body in root.bRepBodies if body.isVisible and part_key(body) not in excluded]
     entities += [occ for occ in root.allOccurrences
-                 if occ.isVisible and (include_referenced_components or not occ.isReferencedComponent)]
+                 if occ.isVisible and (include_referenced_components or not occ.isReferencedComponent)
+                 and not (is_exportable_component(occ) and part_key(occ.component) in excluded)]
     return entities
 
 
-def marked_entities(include_referenced_components: bool) -> list:
-    """Everything with a print bed face, hidden or not, plus the assemblies above it (for their pictures)."""
+def printable_entities(include_referenced_components: bool, marked_only: bool = False) -> list:
+    """Every part to be printed, hidden or not, plus the assemblies above it (for their pictures).
+
+    With `marked_only` just the parts that have a print bed face.
+    """
     root = apper.AppObjects().design.rootComponent
-    marked = root_print_faces()
-    entities = [body for body in root.bRepBodies if body.name in marked]
+    marked, excluded = root_print_faces(), excluded_parts()
+    entities = [body for body in root.bRepBodies
+                if part_key(body) not in excluded and (not marked_only or body.name in marked)]
     assemblies, seen = {}, set()
     for occ in root.allOccurrences:
         if occ.isReferencedComponent and not include_referenced_components:
             continue
-        if occ.component.id in seen or not print_face(occ):
+        key = component_key(occ.component)
+        if key in seen or not is_exportable_component(occ):
             continue
-        seen.add(occ.component.id)
+        if part_key(occ.component) in excluded or (marked_only and not print_face(occ)):
+            continue
+        seen.add(key)
         entities.append(occ)
         parent = occ.assemblyContext
         while parent:
@@ -389,7 +440,7 @@ def _export_components(ao, view: ViewSettings, components: list,
         dlg.cancelButtonText = 'Cancel'
         dlg.isBackgroundTranslucent = False
         dlg.isCancelButtonShown = True
-        dlg.show('Exporting', '%p%% (%v of %m exported)', 0, max(total, 1), 1)
+        dlg.show('Exporting', '%p% (%v of %m exported)', 0, max(total, 1), 1)
 
     ao.ui.activeSelections.clear() # Make sure no components are selected
     ao.design.activateRootComponent() # Ensure root component is active = no component is selected and hence blue
@@ -418,6 +469,8 @@ def _export_components(ao, view: ViewSettings, components: list,
                 break
             dlg.progressValue += 1
         normal = face_normal(part.face) if orient else None
+        if orient and not normal and (export_stl or export_png):
+            without_print_face.append(part.name)
 
         if export_stl:
             out_stl = str((stl_path / f"{part.name}.stl").resolve())
@@ -429,8 +482,6 @@ def _export_components(ao, view: ViewSettings, components: list,
             if normal:
                 orient_stl(Path(out_stl), Path(out_stl), normal)
                 stl_turned += 1
-            elif orient:
-                without_print_face.append(part.name)
 
         if export_png:
             out_png = str((png_path / f"{part.name}.png").resolve())
@@ -460,6 +511,7 @@ def _export_components(ao, view: ViewSettings, components: list,
         'png': png_files,
         'zsb': zsb_files,
         'turned': stl_turned,
+        'oriented': orient,
         'without_print_face': without_print_face,
     }
 
@@ -467,8 +519,10 @@ def _export_components(ao, view: ViewSettings, components: list,
 def report_text(report: dict) -> str:
     text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
             f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
-    if report['stl']:
+    if report['without_print_face']:
+        text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
+    if report['stl'] and not report['oriented']:
+        text += "\n\nSTL kept in assembly position."
+    elif report['stl']:
         text += f"\n\n{report['turned']} of {len(report['stl'])} STL turned to print orientation."
-        if report['without_print_face']:
-            text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
     return text

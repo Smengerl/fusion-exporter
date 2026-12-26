@@ -59,7 +59,7 @@ print/
 
 1. Open the design you want to export in Fusion 360.
 2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar).
-3. Choose **Export all with print bed face** (everything marked, hidden or not) or **Export all visible**. You can change the selection in the dialog.
+3. Choose **Export all parts to print** (everything not excluded from print, hidden or not) or **Export all visible**. You can change the selection in the dialog.
 4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
 <img src="./images/toolbar_integration.png" height="200" />
@@ -72,6 +72,12 @@ The exporter creates a repository-ready structure with exported binaries and pre
 - A folder containing one `.stl` file per exported component that contains bodies, and one per exported body of the root component. Parts with a print bed face are turned for printing
 - A folder with preview images for the same parts, shown as they lie on the print bed
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
+
+**Set print bed face** and **Print on/off** are also in the quick access toolbar at the top of the window.
+
+### Which parts are printed
+
+Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) can neither be excluded nor get a print bed face.
 
 ### Print orientation
 
@@ -97,7 +103,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 
 | Option | Description |
 | --- | --- |
-| Selection | Components and root bodies to export. Preselected: everything with a print bed face, or everything visible, depending on the command. |
+| Selection | Components and root bodies to export. Preselected: all parts to print, or the visible ones of them, depending on the command. |
 | Referenced components | Also export referenced components, for example screws. Off by default. |
 
 <img src="./images/dialog_components.png" alt="Components chapter" width="380" />
@@ -110,6 +116,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Component pictures | One PNG per part. |
 | Assembly pictures | One PNG per component that only contains further components. |
 | Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden and referenced components are left out. |
+| Turn to print orientation | On: STL files and part pictures show each part on its print bed face. Off: everything stays in assembly position. |
 
 <img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
 
@@ -158,8 +165,9 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 | `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
+| `exclude PART...`, `include PART...` | Sets whether parts are printed. `parts` shows it as `print`. Take `--save`. |
 | `save` | Saves the design. `mark` and `unmark` also take `--save`. |
-| `export --out DIR` | Exports everything with a print bed face. `--visible` takes everything visible, `--part NAME` (repeatable) only these parts, without assembly pictures. |
+| `export --out DIR` | Exports all parts to print, also hidden ones. `--marked` takes only those with a bed face, `--visible` only visible ones, `--part NAME` (repeatable) exactly these, without assembly pictures. |
 
 Part names are those listed by `parts`; they are also the file names.
 
@@ -190,7 +198,7 @@ The options of the dialog and their command line counterparts:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--visible`, `--part NAME` | parts with a bed face | what to export |
+| `--marked`, `--visible`, `--part NAME` | all parts to print | only parts with a bed face, only visible ones, or exactly the named ones (also excluded ones) |
 | `--referenced` | off | include referenced components |
 | `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |
@@ -203,8 +211,10 @@ The options of the dialog and their command line counterparts:
 
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
 
+- Width and height must be 100 to 8000, and at least one kind of file has to be left switched on.
+- A call that gets no answer within 15 minutes fails, but Fusion may still be working on it.
 - It works on the **active** design. Add `--doc NAME` before the command (`./fusion_export.py --doc my_design export ...`) to fail instead of exporting the wrong one.
-- Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are listed in `without_print_face`; that is not a failure.
+- Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are exported in assembly position, listed in `without_print_face` and named in a warning on stderr; the exit code stays 0. With `--no-orient` there is no warning.
 - Marks are only kept once the design is saved (`--save` or `save`). This creates a new version.
 - The MCP server has no login: every program on your computer can use it.
 - Another server address can be set in `FUSION_MCP_URL`.

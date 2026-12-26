@@ -21,7 +21,7 @@ class ExportDocumentSavedEvent(apper.Fusion360DocumentEvent):
         ao = apper.AppObjects()
 
         prompt = (f"Document '{document.name}' was saved. Export?\n\n"
-                  "Yes = all with a print bed face\nNo = all visible")
+                  "Yes = all parts to print\nNo = all visible")
         res = ao.ui.messageBox(prompt,
                             'Export on save',
                             adsk.core.MessageBoxButtonTypes.YesNoCancelButtonType,

@@ -6,6 +6,7 @@ from . import export_helpers
 
 FACES_INPUT_ID = 'print_faces_input_id'
 SELECTION_SET_NAME = 'Druckbett'
+NO_PRINT_SET_NAME = 'Nicht drucken'
 
 
 def part(face):
@@ -13,7 +14,7 @@ def part(face):
     body = face.body
     component = body.parentComponent
     root = apper.AppObjects().design.rootComponent
-    return body.entityToken if component.id == root.id else component.id
+    return body.entityToken if component == root else export_helpers.component_key(component)
 
 
 def picked_faces(inputs):
@@ -49,7 +50,7 @@ def update_selection_set():
         if not face:
             continue
         component = face.body.parentComponent
-        if component.id != root.id:  # selection sets want faces in the context of the root component
+        if component != root:  # selection sets want faces in the context of the root component
             occurrences = root.allOccurrencesByComponent(component)
             if not occurrences.count:
                 continue
@@ -63,9 +64,88 @@ def update_selection_set():
         design.selectionSets.add(faces, SELECTION_SET_NAME)
 
 
+def update_no_print_set():
+    """Keep the browser entry 'Selection Sets > Nicht drucken' equal to the excluded parts."""
+    design = apper.AppObjects().design
+    root = design.rootComponent
+    excluded = export_helpers.excluded_parts()
+    bodies = [body for body in root.bRepBodies if export_helpers.part_key(body) in excluded]
+    seen = set()
+    for occ in root.allOccurrences:
+        key = export_helpers.part_key(occ.component)
+        if key not in seen and key in excluded:
+            seen.add(key)
+            bodies += list(occ.bRepBodies)
+    old = design.selectionSets.itemByName(NO_PRINT_SET_NAME)
+    if old:
+        old.deleteMe()
+    if bodies:
+        design.selectionSets.add(bodies, NO_PRINT_SET_NAME)
+
+
+def set_printable(targets, printable: bool):
+    """Include or exclude parts, given as root bodies or components."""
+    for target in targets:
+        attribute = target.attributes.itemByName(export_helpers.PRINT_FACE_GROUP, export_helpers.NO_PRINT_NAME)
+        if printable and attribute:
+            attribute.deleteMe()
+        elif not printable and not attribute:
+            target.attributes.add(export_helpers.PRINT_FACE_GROUP, export_helpers.NO_PRINT_NAME, '1')
+    update_no_print_set()
+
+
+def owner(face):
+    """What the print attributes of a face's part belong to: the root body or the component."""
+    body = face.body
+    component = body.parentComponent
+    return body if component == apper.AppObjects().design.rootComponent else component
+
+
+def targets(entities) -> list:
+    """The parts behind picked faces, bodies or components. An assembly stands for all parts in it.
+
+    Linked components are left out: Fusion's findAttributes() does not return what is set on them.
+    """
+    root = apper.AppObjects().design.rootComponent
+    linked = {export_helpers.component_key(occ.component) for occ in root.allOccurrences if occ.isReferencedComponent}
+    found = {}
+
+    def add(target):
+        found[export_helpers.part_key(target)] = target
+
+    for entity in entities:
+        face = adsk.fusion.BRepFace.cast(entity)
+        body = face.body if face else adsk.fusion.BRepBody.cast(entity)
+        if body:
+            body = body.nativeObject or body
+            add(body if body.parentComponent == root else body.parentComponent)
+            continue
+        occurrence = adsk.fusion.Occurrence.cast(entity)
+        if not occurrence:
+            continue
+        pending = [occurrence]
+        while pending:
+            current = pending.pop()
+            if export_helpers.is_exportable_component(current):
+                add(current.component)
+            pending += list(current.childOccurrences)
+    return [target for key, target in found.items() if key[0] == 'body' or key[1] not in linked]
+
+
+def linked_names(faces) -> str:
+    """The linked components among these faces. findAttributes() does not return marks set on them."""
+    design = apper.AppObjects().design
+    return ', '.join(sorted({face.body.parentComponent.name for face in faces.values()
+                             if face.body.parentComponent.parentDesign != design}))
+
+
 def set_marks(faces):
-    """Mark these faces (keyed by part), replacing earlier marks of the same parts."""
+    """Mark these faces (keyed by part), replacing earlier marks of the same parts.
+
+    A part with a bed face is meant to be printed, so it is included again.
+    """
     remove_marks(faces)
+    set_printable([owner(face) for face in faces.values()], True)
     for face in faces.values():
         face.attributes.add(export_helpers.PRINT_FACE_GROUP, export_helpers.PRINT_FACE_NAME, '1')
     update_selection_set()
@@ -91,6 +171,10 @@ class SetPrintFaceCommand(apper.Fusion360CommandBase):
 
     def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
         faces = picked_faces(inputs)
+        linked = linked_names(faces)
+        if linked:
+            apper.AppObjects().ui.messageBox(f'Nothing marked: linked components cannot be marked: {linked}')
+            return
         set_marks(faces)
         apper.AppObjects().ui.messageBox(
             f'Print bed face set for: {part_names(faces)}\n\nSave the design to keep it.')

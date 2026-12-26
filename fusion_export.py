@@ -8,12 +8,14 @@ Exit code: 0 ok, 1 error, 2 wrong arguments.
 import argparse
 import json
 import os
+import socket
 import sys
 import urllib.request
 import uuid
 from pathlib import Path
 
 URL = os.environ.get('FUSION_MCP_URL', 'http://127.0.0.1:27182/mcp')
+TIMEOUT = 900  # seconds for one call
 
 # Runs inside Fusion. Loads this folder as a package, freshly each time, independent of the running add-in.
 SCRIPT = '''
@@ -53,7 +55,7 @@ class Mcp:
         if self.session:
             headers['MCP-Session-Id'] = self.session
         request = urllib.request.Request(self.url, json.dumps(message).encode(), headers)
-        with urllib.request.urlopen(request, timeout=900) as response:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             self.session = response.headers.get('MCP-Session-Id') or self.session
             body = response.read().decode()
         if notification:
@@ -108,13 +110,20 @@ def main():
     p.add_argument('part')
     p.add_argument('--save', action='store_true')
 
+    for name, help_text in (('exclude', 'do not print these parts'), ('include', 'print these parts again')):
+        p = commands.add_parser(name, help=help_text)
+        p.add_argument('names', nargs='+', metavar='PART')
+        p.add_argument('--save', action='store_true')
+
     commands.add_parser('save', help='save the design (new version)')
 
     p = commands.add_parser('export', help='export STL files and pictures')
     p.add_argument('--out', required=True, help='export folder')
     what = p.add_mutually_exclusive_group()
+    what.add_argument('--marked', action='store_const', const='marked', dest='select',
+                      help='only parts with a print bed face')
     what.add_argument('--visible', action='store_const', const='visible', dest='select',
-                      help='everything visible instead of everything with a print bed face')
+                      help='only visible parts instead of all parts to print')
     what.add_argument('--part', action='append', dest='only', metavar='NAME',
                       help='only this part (repeatable, no assembly pictures)')
     for flag, help_text in (('stl', 'STL files'), ('png', 'part pictures'), ('zsb', 'assembly pictures'),
@@ -137,19 +146,35 @@ def main():
     document = arguments.pop('doc', None)
     if command == 'mark' and 'down' in arguments and 'part' not in arguments:
         parser.error('--down needs a part name')
+    if command == 'mark' and 'face' in arguments and 'part' in arguments:
+        parser.error('--face already names the face, leave out the part name')
     if 'out' in arguments:
         arguments['out'] = str(Path(arguments['out']).expanduser().resolve())
     save = command != 'save' and arguments.pop('save', False)
 
+    if command in ('exclude', 'include'):
+        arguments['printable'] = command == 'include'
+        command = 'set_printable'
+
     try:
         result = call(command, arguments, read_only=command == 'parts', document=document)
         if save:
-            result.update(call('save', {}, document=document))
+            try:
+                result.update(call('save', {}, document=document))
+            except Exception:
+                print(json.dumps(result, indent=2, ensure_ascii=False))  # the design is already changed
+                print('Changed, but NOT saved:', file=sys.stderr)
+                raise
+    except socket.timeout:
+        sys.exit(f'No answer within {TIMEOUT} s. Fusion may still be working on it, check before you retry.')
     except OSError as error:
         sys.exit(f'Fusion MCP server not reachable at {URL}: {error}')
     except RuntimeError as error:
         sys.exit(str(error))
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if result.get('without_print_face'):
+        print(f'WARNING: no print bed face, exported in assembly position: {", ".join(result["without_print_face"])}',
+              file=sys.stderr)
 
 
 if __name__ == '__main__':
