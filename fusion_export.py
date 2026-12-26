@@ -115,6 +115,8 @@ def main():
     p = commands.add_parser('export', help='export STL files and pictures')
     p.add_argument('--out', required=True, help='export folder')
     what = p.add_mutually_exclusive_group()
+    what.add_argument('--marked', action='store_const', const='marked', dest='select',
+                      help='everything with a print bed face (default)')
     what.add_argument('--visible', action='store_const', const='visible', dest='select',
                       help='everything visible instead of everything with a print bed face')
     what.add_argument('--part', action='append', dest='only', metavar='NAME',

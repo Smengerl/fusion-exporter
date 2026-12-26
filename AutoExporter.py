@@ -146,6 +146,9 @@ def run(context):
         if not config.TRANSPARENT_BACKGROUND_KEY in pref:
             pref[config.TRANSPARENT_BACKGROUND_KEY] = config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE
 
+        if not config.ORIENT_KEY in pref:
+            pref[config.ORIENT_KEY] = config.ORIENT_DEFAULT_VALUE
+
         app_context.set_preferences(pref)
     
         my_addin.run_app()

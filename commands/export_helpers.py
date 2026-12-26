@@ -475,6 +475,7 @@ def _export_components(ao, view: ViewSettings, components: list,
         'png': png_files,
         'zsb': zsb_files,
         'turned': stl_turned,
+        'oriented': orient,
         'without_print_face': without_print_face,
     }
 
@@ -482,7 +483,9 @@ def _export_components(ao, view: ViewSettings, components: list,
 def report_text(report: dict) -> str:
     text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
             f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
-    if report['stl']:
+    if report['stl'] and not report['oriented']:
+        text += "\n\nSTL kept in assembly position."
+    elif report['stl']:
         text += f"\n\n{report['turned']} of {len(report['stl'])} STL turned to print orientation."
         if report['without_print_face']:
             text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"

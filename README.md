@@ -110,6 +110,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Component pictures | One PNG per part. |
 | Assembly pictures | One PNG per component that only contains further components. |
 | Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden and referenced components are left out. |
+| Turn to print orientation | On: STL files and part pictures show each part on its print bed face. Off: everything stays in assembly position. |
 
 <img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
 
@@ -190,7 +191,7 @@ The options of the dialog and their command line counterparts:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--visible`, `--part NAME` | parts with a bed face | what to export |
+| `--marked`, `--visible`, `--part NAME` | `--marked` | parts with a bed face, everything visible, or only the named parts |
 | `--referenced` | off | include referenced components |
 | `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |

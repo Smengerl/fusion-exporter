@@ -27,6 +27,7 @@ INCLUDE_REFERENCED_COMPONENTS_KEY = 'include_referenced_components'
 VISUALIZATION_MODE_KEY = 'visualization_mode'
 ZOOM_TO_FIT_KEY = 'zoom_to_fit_each_image'
 TRANSPARENT_BACKGROUND_KEY = 'transparent_background'
+ORIENT_KEY = 'orient_to_print_bed'
 
 
 EXPORT_STL_DEFAULT_VALUE = True
@@ -44,6 +45,7 @@ INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE = False
 VISUALIZATION_MODE_DEFAULT_VALUE = 'current'  # see commands/visualization.py
 ZOOM_TO_FIT_DEFAULT_VALUE = True
 TRANSPARENT_BACKGROUND_DEFAULT_VALUE = False
+ORIENT_DEFAULT_VALUE = True
 
 
 
