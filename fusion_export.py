@@ -136,7 +136,7 @@ def main():
                    help='ignore print bed faces: STL and pictures stay in assembly position')
     p.add_argument('--width', type=int)
     p.add_argument('--height', type=int)
-    p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'wireframe', 'shaded_perspective'])
+    p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'shaded_hidden_edges', 'wireframe', 'shaded_perspective'])
     p.add_argument('--keep-scale', action='store_false', dest='zoom_to_fit', help='one zoom level for all pictures')
     p.add_argument('--transparent', action='store_true', help='pictures without background')
     p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')

@@ -12,6 +12,7 @@ from .print_orientation import rotation_to_down
 MODE_CURRENT = 'current'
 MODE_LINE_DRAWING = 'line_drawing'
 MODE_SHADED_EDGES = 'shaded_edges'
+MODE_SHADED_HIDDEN = 'shaded_hidden_edges'
 MODE_WIREFRAME = 'wireframe'
 MODE_SHADED_PERSPECTIVE = 'shaded_perspective'
 
@@ -20,6 +21,7 @@ MODE_LABELS = {
     MODE_CURRENT: 'Current Fusion settings',
     MODE_LINE_DRAWING: 'Line drawing, visible edges',
     MODE_SHADED_EDGES: 'Shaded, visible edges',
+    MODE_SHADED_HIDDEN: 'Shaded, hidden edges',
     MODE_WIREFRAME: 'Wireframe',
     MODE_SHADED_PERSPECTIVE: 'Shaded, perspective',
 }
@@ -59,6 +61,7 @@ def _style_and_camera(mode: str):
     return {
         MODE_LINE_DRAWING: (vs.WireframeWithVisibleEdgesOnlyVisualStyle, ct.OrthographicCameraType),
         MODE_SHADED_EDGES: (vs.ShadedWithVisibleEdgesOnlyVisualStyle, ct.OrthographicCameraType),
+        MODE_SHADED_HIDDEN: (vs.ShadedWithHiddenEdgesVisualStyle, ct.OrthographicCameraType),
         MODE_WIREFRAME: (vs.WireframeVisualStyle, ct.OrthographicCameraType),
         MODE_SHADED_PERSPECTIVE: (vs.ShadedVisualStyle, ct.PerspectiveCameraType),
     }.get(mode, (None, None))
