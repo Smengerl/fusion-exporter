@@ -181,36 +181,3 @@ class ClearPrintFaceCommand(apper.Fusion360CommandBase):
         update_selection_set()
         apper.AppObjects().ui.messageBox(
             f'{removed} print bed mark(s) removed from: {part_names(faces)}\n\nSave the design to keep it.')
-
-
-class _PrintableCommand(apper.Fusion360CommandBase):
-    PRINTABLE: bool
-    MESSAGE: str
-
-    def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
-        selection = command.commandInputs.addSelectionInput(
-            FACES_INPUT_ID, 'Parts', 'Pick components in the browser or click the parts')
-        for selection_filter in (adsk.core.SelectionCommandInput.Occurrences,
-                                 adsk.core.SelectionCommandInput.SolidBodies,
-                                 adsk.core.SelectionCommandInput.Faces):
-            selection.addSelectionFilter(selection_filter)
-        selection.setSelectionLimits(1, 0)
-
-    def on_execute(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, args, input_values: dict):
-        selection = adsk.core.SelectionCommandInput.cast(inputs.itemById(FACES_INPUT_ID))
-        parts = targets([selection.selection(i).entity for i in range(selection.selectionCount)])
-        set_printable(parts, self.PRINTABLE)
-        apper.AppObjects().ui.messageBox(
-            f'{self.MESSAGE}: {", ".join(part.name for part in parts)}\n\nSave the design to keep it.')
-
-
-class ExcludeFromPrintCommand(_PrintableCommand):
-    CMD_ID = 'exclude_from_print_cmd_id'
-    PRINTABLE = False
-    MESSAGE = 'Not printed'
-
-
-class IncludeInPrintCommand(_PrintableCommand):
-    CMD_ID = 'include_in_print_cmd_id'
-    PRINTABLE = True
-    MESSAGE = 'Printed again'

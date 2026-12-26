@@ -14,7 +14,7 @@ try:
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
     from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
-    from .commands.SetPrintFaceCommand import ExcludeFromPrintCommand, IncludeInPrintCommand
+    from .commands import PrintToggleCommand as print_toggle
 
     # Various Application event samples
     from .commands.ExportDocumentSavedEvents import ExportDocumentSavedEvent
@@ -97,41 +97,25 @@ try:
         }
     )
 
-    for name, command_class, icon, description in (
-            ('Do not print', ExcludeFromPrintCommand, 'print_exclude', 'Exclude the picked parts from the print export.'),
-            ('Print again', IncludeInPrintCommand, 'print_include', 'Include the picked parts in the print export again.')):
-        my_addin.add_command(
-            name,
-            command_class,
-            {
-                'cmd_description': description,
-                'workspace': 'FusionSolidEnvironment',
-                'toolbar_tab_id': 'ToolsTab',
-                'toolbar_panel_id': 'SolidScriptsAddinsPanel',
-                'cmd_resources': icon,
-                'command_promoted': True,
-                'cmd_id': command_class.CMD_ID,
-                'debug': config.DEBUG,
-            }
-        )
-
-    # The same three in the quick access toolbar, so they are one click away in every tab.
-    for name, command_class, icon, description in (
-            ('Set print bed face', SetPrintFaceCommand, 'bedface', 'Pick the faces that lie on the print bed.'),
-            ('Do not print', ExcludeFromPrintCommand, 'print_exclude', 'Exclude the picked parts from the print export.'),
-            ('Print again', IncludeInPrintCommand, 'print_include', 'Include the picked parts in the print export again.')):
-        my_addin.add_command(
-            name,
-            command_class,
-            {
-                'cmd_description': description,
-                'workspace': 'FusionSolidEnvironment',
-                'cmd_resources': icon,
-                'command_in_qat_bar': True,
-                'cmd_id': command_class.CMD_ID,
-                'debug': config.DEBUG,
-            }
-        )
+    toggle_options = {
+        'cmd_description': 'Switch printing of the selected parts on or off. The icon shows the current state.',
+        'workspace': 'FusionSolidEnvironment',
+        'cmd_resources': print_toggle.NEUTRAL,
+        'cmd_id': print_toggle.PrintToggleCommand.CMD_ID,
+        'debug': config.DEBUG,
+    }
+    # One entry in the Add-Ins panel, two in the quick access toolbar, so they are one click away in every tab.
+    my_addin.add_command('Print on/off', print_toggle.PrintToggleCommand, dict(
+        toggle_options, toolbar_tab_id='ToolsTab', toolbar_panel_id='SolidScriptsAddinsPanel', command_promoted=True))
+    my_addin.add_command('Set print bed face', SetPrintFaceCommand, {
+        'cmd_description': 'Pick the faces that lie on the print bed.',
+        'workspace': 'FusionSolidEnvironment',
+        'cmd_resources': 'bedface',
+        'command_in_qat_bar': True,
+        'cmd_id': SetPrintFaceCommand.CMD_ID,
+        'debug': config.DEBUG,
+    })
+    my_addin.add_command('Print on/off', print_toggle.PrintToggleCommand, dict(toggle_options, command_in_qat_bar=True))
 
     app = adsk.core.Application.cast(adsk.core.Application.get())
     ui = app.userInterface
@@ -189,6 +173,7 @@ def run(context):
         app_context.set_preferences(pref)
     
         my_addin.run_app()
+        print_toggle.watch_selection(my_addin.command_id_from_name(print_toggle.PrintToggleCommand.CMD_ID))
     except Exception:
         app = adsk.core.Application.get()
         ui = app.userInterface
@@ -204,6 +189,7 @@ def stop(context):
         my_addin = app_context.get_app()
         pref: dict = app_context.get_preferences()
 
+        print_toggle.unwatch_selection()
         my_addin.stop_app()
         my_addin.save_preferences(config.GROUP_PREFERENCES, pref, False)
     except Exception:
