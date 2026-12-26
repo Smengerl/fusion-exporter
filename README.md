@@ -58,7 +58,7 @@ print/
 ## Usage
 
 1. Open the design you want to export in Fusion 360.
-2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar).
+2. Start the export via the buttons in the Add-Ins menu or the quick-access toolbar.
 3. Choose **Export all parts to print** (everything not excluded from print, hidden or not) or **Export all visible**. You can change the selection in the dialog.
 4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
@@ -190,8 +190,6 @@ Part names are those listed by `parts`; they are also the file names.
 
 An agent with a shell (for example Claude Code) calls the commands above. To choose a bed face it can look at the model through Fusion's own MCP server and then pass the direction or the face token to `mark`.
 
-### Good to know
-
 ### Export options
 
 The options of the dialog and their command line counterparts:
@@ -210,6 +208,8 @@ The options of the dialog and their command line counterparts:
 | `--full-name` | `full` | file name of the full assembly picture |
 
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
+
+### Good to know
 
 - Width and height must be 100 to 8000, and at least one kind of file has to be left switched on.
 - A call that gets no answer within 15 minutes fails, but Fusion may still be working on it.
@@ -245,7 +245,7 @@ This project is licensed under the Creative Commons Attribution-ShareAlike 4.0 I
 
 ## Authors
 
-- Simon Gerlach — <https://github.com/Smenger>
+- Simon Gerlach — <https://github.com/Smengerl>
 
 ---
 
