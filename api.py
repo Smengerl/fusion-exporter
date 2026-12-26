@@ -121,6 +121,14 @@ def export(out: str, select: str = 'marked', only: list = None,
            zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False, orient: bool = True) -> dict:
     """Export the marked (default) or visible parts, or exactly the parts named in `only`."""
     _design()
+    if not (stl or png or zsb or full):
+        raise ValueError('Nothing to export: STL files and all pictures are switched off')
+    if not all(100 <= size <= config.IMAGE_MAX_SIZE for size in (width, height)):
+        raise ValueError(f'Width and height must be between 100 and {config.IMAGE_MAX_SIZE}')
+    for label, wanted, value in (('STL folder', stl, stl_dir), ('picture folder', png, png_dir),
+                                 ('assembly folder', zsb or full, zsb_dir), ('full assembly name', full, full_name)):
+        if wanted and not value.strip():
+            raise ValueError(f'The {label} must not be empty')
     if only:
         for name in only:
             _part(name)  # fail on a typo instead of silently exporting less
@@ -129,6 +137,8 @@ def export(out: str, select: str = 'marked', only: list = None,
         include_referenced, zsb, full = True, False, False
     elif select == 'visible':
         entities = export_helpers.visible_entities(include_referenced)
+        if not entities and not full:
+            raise ValueError('Nothing is visible')
     else:
         entities = export_helpers.marked_entities(include_referenced)
         if not entities:

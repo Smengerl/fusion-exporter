@@ -8,12 +8,14 @@ Exit code: 0 ok, 1 error, 2 wrong arguments.
 import argparse
 import json
 import os
+import socket
 import sys
 import urllib.request
 import uuid
 from pathlib import Path
 
 URL = os.environ.get('FUSION_MCP_URL', 'http://127.0.0.1:27182/mcp')
+TIMEOUT = 900  # seconds for one call
 
 # Runs inside Fusion. Loads this folder as a package, freshly each time, independent of the running add-in.
 SCRIPT = '''
@@ -53,7 +55,7 @@ class Mcp:
         if self.session:
             headers['MCP-Session-Id'] = self.session
         request = urllib.request.Request(self.url, json.dumps(message).encode(), headers)
-        with urllib.request.urlopen(request, timeout=900) as response:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             self.session = response.headers.get('MCP-Session-Id') or self.session
             body = response.read().decode()
         if notification:
@@ -137,6 +139,8 @@ def main():
     document = arguments.pop('doc', None)
     if command == 'mark' and 'down' in arguments and 'part' not in arguments:
         parser.error('--down needs a part name')
+    if command == 'mark' and 'face' in arguments and 'part' in arguments:
+        parser.error('--face already names the face, leave out the part name')
     if 'out' in arguments:
         arguments['out'] = str(Path(arguments['out']).expanduser().resolve())
     save = command != 'save' and arguments.pop('save', False)
@@ -144,7 +148,14 @@ def main():
     try:
         result = call(command, arguments, read_only=command == 'parts', document=document)
         if save:
-            result.update(call('save', {}, document=document))
+            try:
+                result.update(call('save', {}, document=document))
+            except Exception:
+                print(json.dumps(result, indent=2, ensure_ascii=False))  # the design is already changed
+                print('Changed, but NOT saved:', file=sys.stderr)
+                raise
+    except socket.timeout:
+        sys.exit(f'No answer within {TIMEOUT} s. Fusion may still be working on it, check before you retry.')
     except OSError as error:
         sys.exit(f'Fusion MCP server not reachable at {URL}: {error}')
     except RuntimeError as error:

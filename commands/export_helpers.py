@@ -147,20 +147,35 @@ def root_print_faces() -> dict:
 Part = namedtuple('Part', 'name face occ body')
 
 
+def part_names() -> dict:
+    """File name of every part of the design, by ('body', name) or ('component', id).
+
+    Assigned over all parts, so a part keeps its name whatever is selected.
+    """
+    root = apper.AppObjects().design.rootComponent
+    found = [(('body', body.name), body.name) for body in root.bRepBodies]
+    found += [(('component', occ.component.id), occ.component.name)
+              for occ in root.allOccurrences if is_exportable_component(occ)]
+    names, used = {}, set()
+    for key, name in found:
+        if key in names:  # a further occurrence of the same component
+            continue
+        name = sanitize_filename(name)
+        stem, number = name, 1
+        while name.lower() in used:  # a body and a component of the same name must not share a file
+            number += 1
+            name = f'{stem}_{number}'
+        used.add(name.lower())
+        names[key] = name
+    return names
+
+
 def collect_parts(entities, include_referenced_components: bool):
     """Sort the selection into parts to export, assemblies to take a picture of and a number of skipped items."""
     marked = root_print_faces()
     parts, assemblies, skipped = [], [], 0
-    seen, names = set(), set()
-
-    def add(name, face, occ, body):
-        name = sanitize_filename(name)
-        stem, number = name, 1
-        while name.lower() in names:  # a body and a component of the same name must not share a file
-            number += 1
-            name = f'{stem}_{number}'
-        names.add(name.lower())
-        parts.append(Part(name, face, occ, body))
+    seen = set()
+    names = part_names()
 
     for entity in entities:
         if adsk.fusion.Component.cast(entity):
@@ -169,7 +184,7 @@ def collect_parts(entities, include_referenced_components: bool):
         if body and not body.assemblyContext:
             if body.entityToken not in seen:
                 seen.add(body.entityToken)
-                add(body.name, marked.get(body.name), None, body)
+                parts.append(Part(names[('body', body.name)], marked.get(body.name), None, body))
             continue
         occ = body.assemblyContext if body else adsk.fusion.Occurrence.cast(entity)
         if not occ or (occ.isReferencedComponent and not include_referenced_components) or occ.component.id in seen:
@@ -177,7 +192,7 @@ def collect_parts(entities, include_referenced_components: bool):
             continue
         seen.add(occ.component.id)
         if is_exportable_component(occ):
-            add(occ.component.name, print_face(occ), occ, None)
+            parts.append(Part(names[('component', occ.component.id)], print_face(occ), occ, None))
         elif is_zsb(occ):
             assemblies.append(occ)
         else:
