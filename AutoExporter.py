@@ -33,7 +33,7 @@ try:
             'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
             'toolbar_tab_id': 'ToolsTab', # Add to default tools tab
             'toolbar_panel_id': 'SolidScriptsAddinsPanel', # Add to Add in section in tools tab
-            'cmd_resources': 'cards', # Path to icon resources
+            'cmd_resources': 'export_print', # Path to icon resources
             'command_promoted': True, # Promoted means it shows directly on the toolbar
             'cmd_id': ExportMarkedStlPngCommand.CMD_ID,
             'debug': config.DEBUG,
@@ -47,7 +47,7 @@ try:
             'workspace': 'FusionSolidEnvironment', # Add to solid modeling environment
             'toolbar_tab_id': 'ToolsTab', # Add to default tools tab
             'toolbar_panel_id': 'SolidScriptsAddinsPanel', # Add to Add in section in tools tab
-            'cmd_resources': 'visibility', # Path to icon resources
+            'cmd_resources': 'export_visible', # Path to icon resources
             'command_promoted': True, # Promoted means it shows directly on the toolbar
             'cmd_id': ExportVisibleStlPngCommand.CMD_ID,
             'debug': config.DEBUG,
@@ -60,7 +60,7 @@ try:
         {
             'cmd_description': 'Export all visible components and bodies as STL and PNGs',
             'workspace': 'FusionSolidEnvironment',
-            'cmd_resources': 'visibility',
+            'cmd_resources': 'export_visible',
             'command_in_qat_bar': True,
             'cmd_id': ExportVisibleStlPngCommand.CMD_ID,
             'debug': config.DEBUG,
@@ -90,7 +90,7 @@ try:
             'workspace': 'FusionSolidEnvironment',
             'toolbar_tab_id': 'ToolsTab',
             'toolbar_panel_id': 'SolidScriptsAddinsPanel',
-            'cmd_resources': 'visibility',
+            'cmd_resources': 'bedface_clear',
             'command_promoted': True,
             'cmd_id': ClearPrintFaceCommand.CMD_ID,
             'debug': config.DEBUG,

@@ -431,7 +431,7 @@ def _export_components(ao, view: ViewSettings, components: list,
         dlg.cancelButtonText = 'Cancel'
         dlg.isBackgroundTranslucent = False
         dlg.isCancelButtonShown = True
-        dlg.show('Exporting', '%p%% (%v of %m exported)', 0, max(total, 1), 1)
+        dlg.show('Exporting', '%p% (%v of %m exported)', 0, max(total, 1), 1)
 
     ao.ui.activeSelections.clear() # Make sure no components are selected
     ao.design.activateRootComponent() # Ensure root component is active = no component is selected and hence blue

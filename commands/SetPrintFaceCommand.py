@@ -101,8 +101,12 @@ def owner(face):
 
 
 def targets(entities) -> list:
-    """The parts behind picked faces, bodies or components. An assembly stands for all parts in it."""
+    """The parts behind picked faces, bodies or components. An assembly stands for all parts in it.
+
+    Linked components are left out: Fusion's findAttributes() does not return what is set on them.
+    """
     root = apper.AppObjects().design.rootComponent
+    linked = {occ.component.id for occ in root.allOccurrences if occ.isReferencedComponent}
     found = {}
 
     def add(target):
@@ -124,7 +128,7 @@ def targets(entities) -> list:
             if export_helpers.is_exportable_component(current):
                 add(current.component)
             pending += list(current.childOccurrences)
-    return list(found.values())
+    return [target for key, target in found.items() if key[0] == 'body' or key[1] not in linked]
 
 
 def set_marks(faces):

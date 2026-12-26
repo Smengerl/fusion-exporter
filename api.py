@@ -105,6 +105,9 @@ def unmark(part: str) -> dict:
 def set_printable(names: list, printable: bool) -> dict:
     """Include parts in the print or exclude them from it."""
     found = [_part(name) for name in names]  # fails on a typo before anything is changed
+    linked = [part.name for part in found if part.occ and part.occ.isReferencedComponent]
+    if linked:
+        raise ValueError(f'Linked components cannot be switched: {", ".join(linked)}')
     marks.set_printable([part.body or part.occ.component for part in found], printable)
     return {'printed' if printable else 'not_printed': names}
 

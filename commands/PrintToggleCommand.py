@@ -14,7 +14,7 @@ from .SetPrintFaceCommand import set_printable, targets
 PARTS_INPUT_ID = 'print_toggle_parts_input_id'
 PRINT_INPUT_ID = 'print_toggle_print_input_id'
 
-PRINTED, EXCLUDED, NEUTRAL = 'print_include', 'print_exclude', 'print_toggle'
+PRINTED, EXCLUDED, NEUTRAL = 'printer_include', 'printer_exclude', 'printer_toggle'
 
 
 def state(parts) -> str:
@@ -103,5 +103,12 @@ class PrintToggleCommand(apper.Fusion360CommandBase):
             selection = adsk.core.SelectionCommandInput.cast(inputs.itemById(PARTS_INPUT_ID))
             parts = targets([selection.selection(i).entity for i in range(selection.selectionCount)])
             printable = adsk.core.BoolValueCommandInput.cast(inputs.itemById(PRINT_INPUT_ID)).value
+        if not parts:
+            adsk.core.Application.get().userInterface.messageBox(
+                'Nothing to switch: linked components are only exported on request and cannot be excluded.')
+            return
         set_printable(parts, printable)
-        show_state(command.parentCommandDefinition.id, parts)
+
+    def on_destroy(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs, reason, input_values):
+        # The command empties the selection without Fusion reporting it, so the icon is set here.
+        show_state(command.parentCommandDefinition.id)
