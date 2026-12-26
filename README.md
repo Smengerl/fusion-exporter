@@ -62,7 +62,7 @@ print/
 3. Choose **Export all parts to print** (everything not excluded from print, hidden or not) or **Export all visible**. You can change the selection in the dialog.
 4. Adjust the options (see [Options](#options)), press OK and pick the output folder.
 
-<img src="./images/toolbar_integration.png" height="200" />
+<img src="./images/toolbar_integration.png" alt="Toolbar buttons" width="600" />
 The buttons to start the export in the quick access toolbar and the Add-In menu.
 
 ### Output
