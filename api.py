@@ -96,7 +96,7 @@ def mark(part: str = None, down: str = None, face: str = None) -> dict:
 
 def unmark(part: str) -> dict:
     found = _part(part)
-    key = found.body.entityToken if found.body else found.occ.component.id
+    key = found.body.entityToken if found.body else export_helpers.component_key(found.occ.component)
     removed = marks.remove_marks({key: None})
     marks.update_selection_set()
     return {'removed': removed}

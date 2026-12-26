@@ -116,10 +116,18 @@ PRINT_FACE_NAME = 'printBed'
 NO_PRINT_NAME = 'noPrint'
 
 
+def component_key(component: adsk.fusion.Component) -> str:
+    """Tells components apart. Component.id alone does not: linked designs can share it (copies, standard parts)."""
+    design = component.parentDesign
+    if design == apper.AppObjects().design:
+        return component.id
+    return f'{design.parentDocument.dataFile.versionId}/{component.id}'
+
+
 def part_key(body_or_component) -> tuple:
     """The key of a part in part_names() and excluded_parts()."""
     body = adsk.fusion.BRepBody.cast(body_or_component)
-    return ('body', body.name) if body else ('component', body_or_component.id)
+    return ('body', body.name) if body else ('component', component_key(body_or_component))
 
 
 def excluded_parts() -> set:
@@ -135,7 +143,7 @@ def print_face(occ: adsk.fusion.Occurrence):
     """The marked print bed face of this component (in assembly context), or None."""
     for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
         face = adsk.fusion.BRepFace.cast(attribute.parent)  # None if the face no longer exists
-        if face and face.body.parentComponent.id == occ.component.id:
+        if face and component_key(face.body.parentComponent) == component_key(occ.component):
             return face.createForAssemblyContext(occ)
     return None
 
@@ -165,13 +173,13 @@ Part = namedtuple('Part', 'name face occ body printable')
 
 
 def part_names() -> dict:
-    """File name of every part of the design, by ('body', name) or ('component', id).
+    """File name of every part of the design, by part_key().
 
     Assigned over all parts, so a part keeps its name whatever is selected.
     """
     root = apper.AppObjects().design.rootComponent
     found = [(('body', body.name), body.name) for body in root.bRepBodies]
-    found += [(('component', occ.component.id), occ.component.name)
+    found += [(part_key(occ.component), occ.component.name)
               for occ in root.allOccurrences if is_exportable_component(occ)]
     names, used = {}, set()
     for key, name in found:
@@ -205,10 +213,10 @@ def collect_parts(entities, include_referenced_components: bool):
                 parts.append(Part(names[part_key(body)], marked.get(body.name), None, body, part_key(body) not in excluded))
             continue
         occ = body.assemblyContext if body else adsk.fusion.Occurrence.cast(entity)
-        if not occ or (occ.isReferencedComponent and not include_referenced_components) or occ.component.id in seen:
+        if not occ or (occ.isReferencedComponent and not include_referenced_components) or component_key(occ.component) in seen:
             skipped += 1
             continue
-        seen.add(occ.component.id)
+        seen.add(component_key(occ.component))
         if is_exportable_component(occ):
             key = part_key(occ.component)
             parts.append(Part(names[key], print_face(occ), occ, None, key not in excluded))
@@ -243,11 +251,12 @@ def printable_entities(include_referenced_components: bool, marked_only: bool = 
     for occ in root.allOccurrences:
         if occ.isReferencedComponent and not include_referenced_components:
             continue
-        if occ.component.id in seen or not is_exportable_component(occ):
+        key = component_key(occ.component)
+        if key in seen or not is_exportable_component(occ):
             continue
         if part_key(occ.component) in excluded or (marked_only and not print_face(occ)):
             continue
-        seen.add(occ.component.id)
+        seen.add(key)
         entities.append(occ)
         parent = occ.assemblyContext
         while parent:

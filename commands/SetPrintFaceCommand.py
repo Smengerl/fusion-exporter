@@ -14,7 +14,7 @@ def part(face):
     body = face.body
     component = body.parentComponent
     root = apper.AppObjects().design.rootComponent
-    return body.entityToken if component.id == root.id else component.id
+    return body.entityToken if component == root else export_helpers.component_key(component)
 
 
 def picked_faces(inputs):
@@ -50,7 +50,7 @@ def update_selection_set():
         if not face:
             continue
         component = face.body.parentComponent
-        if component.id != root.id:  # selection sets want faces in the context of the root component
+        if component != root:  # selection sets want faces in the context of the root component
             occurrences = root.allOccurrencesByComponent(component)
             if not occurrences.count:
                 continue
@@ -72,8 +72,9 @@ def update_no_print_set():
     bodies = [body for body in root.bRepBodies if export_helpers.part_key(body) in excluded]
     seen = set()
     for occ in root.allOccurrences:
-        if occ.component.id not in seen and export_helpers.part_key(occ.component) in excluded:
-            seen.add(occ.component.id)
+        key = export_helpers.part_key(occ.component)
+        if key not in seen and key in excluded:
+            seen.add(key)
             bodies += list(occ.bRepBodies)
     old = design.selectionSets.itemByName(NO_PRINT_SET_NAME)
     if old:
@@ -97,7 +98,7 @@ def owner(face):
     """What the print attributes of a face's part belong to: the root body or the component."""
     body = face.body
     component = body.parentComponent
-    return body if component.id == apper.AppObjects().design.rootComponent.id else component
+    return body if component == apper.AppObjects().design.rootComponent else component
 
 
 def targets(entities) -> list:
@@ -106,7 +107,7 @@ def targets(entities) -> list:
     Linked components are left out: Fusion's findAttributes() does not return what is set on them.
     """
     root = apper.AppObjects().design.rootComponent
-    linked = {occ.component.id for occ in root.allOccurrences if occ.isReferencedComponent}
+    linked = {export_helpers.component_key(occ.component) for occ in root.allOccurrences if occ.isReferencedComponent}
     found = {}
 
     def add(target):
@@ -117,7 +118,7 @@ def targets(entities) -> list:
         body = face.body if face else adsk.fusion.BRepBody.cast(entity)
         if body:
             body = body.nativeObject or body
-            add(body if body.parentComponent.id == root.id else body.parentComponent)
+            add(body if body.parentComponent == root else body.parentComponent)
             continue
         occurrence = adsk.fusion.Occurrence.cast(entity)
         if not occurrence:
