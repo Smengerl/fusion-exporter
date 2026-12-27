@@ -185,6 +185,15 @@ class Renderer:
         self._rendering.isBackgroundTransparent = transparent
 
     def render(self, view_name: str, file_name: str):
+        # Fusion sometimes drops the render job while it is being polled ("render job doesn't exist")
+        for attempt in range(3):
+            try:
+                return self._render(view_name, file_name)
+            except RuntimeError:
+                if attempt == 2:
+                    raise
+
+    def _render(self, view_name: str, file_name: str):
         Path(file_name).unlink(missing_ok=True)  # so an old picture cannot pass for the new one
         future = self._rendering.startLocalRender(file_name, self.cameras[view_name])
         running = (adsk.fusion.LocalRenderStates.QueuedLocalRenderState,
