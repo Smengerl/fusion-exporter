@@ -39,4 +39,4 @@ class SaveViewCommand(apper.Fusion360CommandBase):
             named_views.set_camera(existing[0], camera)
         else:
             named_views.save_view(name)
-        ui.messageBox(f'View "{name}" saved.\\n\\nSave the design to keep it.')
+        ui.messageBox(f'View "{name}" saved.\n\nSave the design to keep it.')
