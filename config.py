@@ -23,11 +23,16 @@ EXPORT_FULL_ZSB_KEY = 'export_full_zsb'
 EXPORT_FULL_ZSB_NAME_KEY = 'export_full_zsb_name'
 IMAGE_WIDTH_KEY = 'image_width'
 IMAGE_HEIGHT_KEY = 'image_height'
-INCLUDE_REFERENCED_COMPONENTS_KEY = 'include_referenced_components'
 VISUALIZATION_MODE_KEY = 'visualization_mode'
 ZOOM_TO_FIT_KEY = 'zoom_to_fit_each_image'
 TRANSPARENT_BACKGROUND_KEY = 'transparent_background'
 ORIENT_KEY = 'orient_to_print_bed'
+EXPORT_RENDER_KEY = 'export_renderings'
+RENDER_SUB_PATH_KEY = 'render_sub_path'
+RENDER_WIDTH_KEY = 'render_width'
+RENDER_HEIGHT_KEY = 'render_height'
+RENDER_QUALITY_KEY = 'render_quality'
+RENDER_TRANSPARENT_KEY = 'render_transparent'
 
 
 EXPORT_STL_DEFAULT_VALUE = True
@@ -41,11 +46,17 @@ PNG_SUB_PATH_DEFAULT_VALUE = '/png'
 IMAGE_WIDTH_DEFAULT_VALUE = 800
 IMAGE_HEIGHT_DEFAULT_VALUE = 600
 IMAGE_MAX_SIZE = 8000  # max. width/height in pixels offered in the dialog
-INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE = False
 VISUALIZATION_MODE_DEFAULT_VALUE = 'current'  # see commands/visualization.py
 ZOOM_TO_FIT_DEFAULT_VALUE = True
 TRANSPARENT_BACKGROUND_DEFAULT_VALUE = False
 ORIENT_DEFAULT_VALUE = True
+EXPORT_RENDER_DEFAULT_VALUE = True
+RENDER_SUB_PATH_DEFAULT_VALUE = '/rendering'
+RENDER_WIDTH_DEFAULT_VALUE = 800
+RENDER_HEIGHT_DEFAULT_VALUE = 600
+RENDER_MIN_SIZE, RENDER_MAX_SIZE = 108, 4000  # limits of Fusion's renderer
+RENDER_QUALITY_DEFAULT_VALUE = 75  # 25 to 100; 75 is "Final" in Fusion, 100 "Excellent"
+RENDER_TRANSPARENT_DEFAULT_VALUE = True
 
 
 

@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 
 from ..apper import apper
 from . import export_helpers
+from . import named_views
 from . import print_highlight
 from . import visualization
 from .. import app_context
@@ -23,19 +24,25 @@ EXPORT_STL_INPUT_ID = 'export_stl_filest_input_id'
 STL_SUB_PATH_INPUT_ID = 'stl_sub_path_input_id'
 IMAGE_WIDTH_INPUT_ID = 'image_width_input_id'
 IMAGE_HEIGHT_INPUT_ID = 'image_height_input_id'
-INCLUDE_REFERENCED_COMPONENTS_INPUT_ID = 'transparency_input_id'
 VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
 TRANSPARENT_INPUT_ID = 'transparent_background_input_id'
 ORIENT_INPUT_ID = 'orient_input_id'
+EXPORT_RENDER_INPUT_ID = 'export_renderings_input_id'
+RENDER_SUB_PATH_INPUT_ID = 'render_sub_path_input_id'
+RENDER_WIDTH_INPUT_ID = 'render_width_input_id'
+RENDER_HEIGHT_INPUT_ID = 'render_height_input_id'
+RENDER_QUALITY_INPUT_ID = 'render_quality_input_id'
+RENDER_TRANSPARENT_INPUT_ID = 'render_transparent_input_id'
+RENDER_GROUP_ID = 'render_group_id'
 COMPONENTS_GROUP_ID = 'components_group_id'
 WHAT_GROUP_ID = 'what_group_id'
 PICTURES_GROUP_ID = 'pictures_group_id'
 FOLDERS_GROUP_ID = 'folders_group_id'
 PRINT_WARNING_INPUT_ID = 'print_warning_input_id'
 FOLDER_GROUP_INPUT_IDS = (STL_SUB_PATH_INPUT_ID, PNG_SUB_PATH_INPUT_ID, ZSB_SUB_PATH_INPUT_ID,
-                          EXPORT_FULL_ZSB_NAME_INPUT_ID)
+                          EXPORT_FULL_ZSB_NAME_INPUT_ID, RENDER_SUB_PATH_INPUT_ID)
 
 
 def _read_inputs(inputs: adsk.core.CommandInputs, values: dict) -> dict:
@@ -94,9 +101,7 @@ def _print_parts(values: dict):
     if not (values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
             or values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)):
         return []
-    parts, _, _ = export_helpers.collect_parts(
-        values.get(COMPONENTS_NAME_INPUT_ID) or [],
-        bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID)))
+    parts, _, _ = export_helpers.collect_parts(values.get(COMPONENTS_NAME_INPUT_ID) or [])
     return [(part.name, part.face, [part.body] if part.body else list(part.occ.bRepBodies)) for part in parts]
 
 
@@ -117,7 +122,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
 
     @abstractmethod
-    def preselection(self, include_referenced_components: bool) -> list:
+    def preselection(self) -> list:
         """The occurrences and root bodies that are selected when the dialog opens."""
 
 
@@ -164,7 +169,9 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         is_zsb = values.get(EXPORT_ZSB_INPUT_ID, config.EXPORT_ZSB_DEFAULT_VALUE)
         is_full_zsb = values.get(EXPORT_FULL_ZSB_INPUT_ID, config.EXPORT_FULL_ZSB_DEFAULT_VALUE)
 
-        if not (is_stl or is_png or is_zsb):
+        is_render = bool(values.get(EXPORT_RENDER_INPUT_ID)) and bool(named_views.all_views())
+
+        if not (is_stl or is_png or is_zsb or is_render):
             _expand_group(inputs, WHAT_GROUP_ID)
             return False
 
@@ -172,12 +179,16 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         valid = check_text(PNG_SUB_PATH_INPUT_ID, is_png) and valid
         valid = check_text(ZSB_SUB_PATH_INPUT_ID, is_zsb or is_full_zsb) and valid
         valid = check_text(EXPORT_FULL_ZSB_NAME_INPUT_ID, is_full_zsb) and valid
+        valid = check_text(RENDER_SUB_PATH_INPUT_ID, is_render) and valid
+        if is_render and None in (values.get(RENDER_WIDTH_INPUT_ID), values.get(RENDER_HEIGHT_INPUT_ID),
+                                  values.get(RENDER_QUALITY_INPUT_ID)):
+            return False
 
         if values.get(IMAGE_WIDTH_INPUT_ID) is None or values.get(IMAGE_HEIGHT_INPUT_ID) is None:
             return False
 
         sels = values.get(COMPONENTS_NAME_INPUT_ID)
-        if not sels and not is_full_zsb:
+        if not sels and not (is_full_zsb or is_render):
             _expand_group(inputs, COMPONENTS_GROUP_ID)
             return False
 
@@ -238,8 +249,24 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox('Image size not specified')  # type: ignore
             return
 
+        export_render = bool(values.get(EXPORT_RENDER_INPUT_ID))
+        render_sub = values.get(RENDER_SUB_PATH_INPUT_ID, config.RENDER_SUB_PATH_DEFAULT_VALUE)
+        render_width = int(values.get(RENDER_WIDTH_INPUT_ID) or config.RENDER_WIDTH_DEFAULT_VALUE)
+        render_height = int(values.get(RENDER_HEIGHT_INPUT_ID) or config.RENDER_HEIGHT_DEFAULT_VALUE)
+        render_quality = int(values.get(RENDER_QUALITY_INPUT_ID) or config.RENDER_QUALITY_DEFAULT_VALUE)
+        render_transparent = bool(values.get(RENDER_TRANSPARENT_INPUT_ID, config.RENDER_TRANSPARENT_DEFAULT_VALUE))
+        render = None
+        if export_render and named_views.all_views():
+            render_path = base / render_sub.lstrip('/')
+            err = export_helpers.check_folder_validity(render_path)
+            if err:
+                ao.ui.messageBox(f'Invalid rendering folder: {render_path} - {err}')  # type: ignore
+                return
+            render = {'path': render_path, 'width': render_width, 'height': render_height,
+                      'quality': render_quality, 'transparent': render_transparent}
+
         components = values.get(COMPONENTS_NAME_INPUT_ID) or []
-        if not components and not full_zsb_export:
+        if not components and not (full_zsb_export or render):
             ao.ui.messageBox('Nothing selected')  # type: ignore
             return
 
@@ -250,7 +277,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox('Invalid image size values')  # type: ignore
             return
 
-        include_referenced_components = bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE))
         mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
         zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
         transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
@@ -266,24 +292,28 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.EXPORT_FULL_ZSB_NAME_KEY] = full_zsb_name
         pref[config.EXPORT_PNG_KEY] = export_png
         pref[config.PNG_SUB_PATH_KEY] = png_sub
-        pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = include_referenced_components
         pref[config.IMAGE_WIDTH_KEY] = w
         pref[config.IMAGE_HEIGHT_KEY] = h
         pref[config.VISUALIZATION_MODE_KEY] = mode
         pref[config.ZOOM_TO_FIT_KEY] = zoom_to_fit
         pref[config.TRANSPARENT_BACKGROUND_KEY] = transparent
         pref[config.ORIENT_KEY] = orient
+        pref[config.EXPORT_RENDER_KEY] = export_render
+        pref[config.RENDER_SUB_PATH_KEY] = render_sub
+        pref[config.RENDER_WIDTH_KEY] = render_width
+        pref[config.RENDER_HEIGHT_KEY] = render_height
+        pref[config.RENDER_QUALITY_KEY] = render_quality
+        pref[config.RENDER_TRANSPARENT_KEY] = render_transparent
 
         # Delegate actual export logic to helper module
         report = export_helpers.export_components(
             components,
-            include_referenced_components,
             export_stl, stl_path,
             export_zsb, zsb_path,
             full_zsb_export, full_zsb_name,
             export_png, png_path,
             w, h,
-            mode, zoom_to_fit, transparent, orient=orient)
+            mode, zoom_to_fit, transparent, orient=orient, render=render)
         ao.ui.messageBox(export_helpers.report_text(report))  # type: ignore
 
 
@@ -304,10 +334,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.SolidBodies)
             sel.setSelectionLimits(0, 0)
-            for entity in self.preselection(pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY]):
+            for entity in self.preselection():
                 sel.addSelection(entity)
-        ref_box = comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
-        ref_box.tooltip = 'Include screws and other referenced components'
 
         # --- What to export ---------------------------------------------------------------------
         what_group = inputs.addGroupCommandInput(WHAT_GROUP_ID, 'What to export')
@@ -344,9 +372,29 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         transparent_box.tooltip = ('Export the pictures without background (PNG with alpha channel). '
                                    'Line drawing and wireframe have no filled faces; use "Shaded, visible edges" for filled shapes.')
 
+        # --- Renderings of named views ----------------------------------------------------------
+        render_group = inputs.addGroupCommandInput(RENDER_GROUP_ID, 'Renderings of named views')
+        count = len(named_views.all_views())
+        render_box = render_group.children.addBoolValueInput(
+            EXPORT_RENDER_INPUT_ID, f'Render {count} named view(s)', True, '',
+            pref.get(config.EXPORT_RENDER_KEY, config.EXPORT_RENDER_DEFAULT_VALUE))
+        render_box.tooltip = ('One rendered picture per named view of the design. Define views with '
+                              '"Save render view". Rendering takes a while.')
+        for input_id, label, key, default in (
+                (RENDER_WIDTH_INPUT_ID, 'Width', config.RENDER_WIDTH_KEY, config.RENDER_WIDTH_DEFAULT_VALUE),
+                (RENDER_HEIGHT_INPUT_ID, 'Height', config.RENDER_HEIGHT_KEY, config.RENDER_HEIGHT_DEFAULT_VALUE)):
+            render_group.children.addIntegerSpinnerCommandInput(
+                input_id, label, config.RENDER_MIN_SIZE, config.RENDER_MAX_SIZE, 1, pref.get(key, default))
+        render_group.children.addIntegerSpinnerCommandInput(
+            RENDER_QUALITY_INPUT_ID, 'Quality', 25, 100, 5,
+            pref.get(config.RENDER_QUALITY_KEY, config.RENDER_QUALITY_DEFAULT_VALUE))
+        render_group.children.addBoolValueInput(
+            RENDER_TRANSPARENT_INPUT_ID, 'Transparent background', True, '',
+            pref.get(config.RENDER_TRANSPARENT_KEY, config.RENDER_TRANSPARENT_DEFAULT_VALUE))
+
         # All chapters start collapsed. Fusion grows/shrinks the dialog with the open groups
         # and adds a scroll bar when it does not fit on the screen.
-        for group in (comp_group, what_group, pic_group):
+        for group in (comp_group, what_group, pic_group, render_group):
             group.isExpanded = False
 
         # --- Folders and names (collapsed) ------------------------------------------------------
@@ -356,5 +404,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         adv_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Component pictures folder', _sub_path_pref(pref, config.PNG_SUB_PATH_KEY, config.PNG_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Assembly pictures folder', _sub_path_pref(pref, config.ZSB_SUB_PATH_KEY, config.ZSB_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
+        adv_group.children.addStringValueInput(RENDER_SUB_PATH_INPUT_ID, 'Renderings folder', _sub_path_pref(pref, config.RENDER_SUB_PATH_KEY, config.RENDER_SUB_PATH_DEFAULT_VALUE))
 
         _update_print_warning(command.commandInputs)

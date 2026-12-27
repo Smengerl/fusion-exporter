@@ -7,5 +7,5 @@ class ExportMarkedStlPngCommand(AbstractExportStlPngCommand):
 
     CMD_ID = 'export_marked_stl_png_cmd_id'
 
-    def preselection(self, include_referenced_components: bool) -> list:
-        return export_helpers.printable_entities(include_referenced_components)
+    def preselection(self) -> list:
+        return export_helpers.printable_entities()

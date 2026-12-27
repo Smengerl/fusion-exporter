@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 URL = os.environ.get('FUSION_MCP_URL', 'http://127.0.0.1:27182/mcp')
-TIMEOUT = 900  # seconds for one call
+TIMEOUT = 3600  # seconds for one call, renderings take long
 
 # Runs inside Fusion. Loads this folder as a package, freshly each time, independent of the running add-in.
 SCRIPT = '''
@@ -96,7 +96,6 @@ def main():
 
     p = commands.add_parser('parts', help='list the parts and their print bed faces')
     p.add_argument('--faces', type=int, default=0, metavar='N', help='also list the N largest planar faces per part')
-    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
 
     p = commands.add_parser('mark', help='set the print bed face of a part')
     p.add_argument('part', nargs='?', help='part name, together with --down')
@@ -117,6 +116,15 @@ def main():
 
     commands.add_parser('save', help='save the design (new version)')
 
+    commands.add_parser('views', help='list the named views and what they hide')
+    p = commands.add_parser('view', help='define or update a named view (camera and visibility as on screen)')
+    p.add_argument('name')
+    p.add_argument('--keep', action='store_true',
+                   help='keep the stored camera and visibility of the view, only apply --hide and --show')
+    p.add_argument('--hide', action='append', metavar='NAME', help='component, occurrence or root body (repeatable)')
+    p.add_argument('--show', action='append', metavar='NAME', help='like --hide, the other way round')
+    p.add_argument('--save', action='store_true')
+
     p = commands.add_parser('export', help='export STL files and pictures')
     p.add_argument('--out', required=True, help='export folder')
     what = p.add_mutually_exclusive_group()
@@ -127,11 +135,17 @@ def main():
     what.add_argument('--part', action='append', dest='only', metavar='NAME',
                       help='only this part (repeatable, no assembly pictures)')
     for flag, help_text in (('stl', 'STL files'), ('png', 'part pictures'), ('zsb', 'assembly pictures'),
-                            ('full', 'picture of the full assembly')):
+                            ('full', 'picture of the full assembly'), ('render', 'renderings of named views')):
         p.add_argument(f'--no-{flag}', action='store_false', dest=flag, help=f'no {help_text}')
     for flag in ('stl-dir', 'png-dir', 'zsb-dir'):
         p.add_argument(f'--{flag}', help='sub folder of --out')
     p.add_argument('--full-name', help='file name of the full assembly picture')
+    p.add_argument('--render-dir', help='sub folder of --out')
+    p.add_argument('--render-width', type=int)
+    p.add_argument('--render-height', type=int)
+    p.add_argument('--render-quality', type=int, help='25 to 100, default 75')
+    p.add_argument('--render-opaque', action='store_false', dest='render_transparent',
+                   help='renderings with background')
     p.add_argument('--no-orient', action='store_false', dest='orient',
                    help='ignore print bed faces: STL and pictures stay in assembly position')
     p.add_argument('--width', type=int)
@@ -139,7 +153,6 @@ def main():
     p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'shaded_hidden_edges', 'wireframe', 'shaded_perspective'])
     p.add_argument('--keep-scale', action='store_false', dest='zoom_to_fit', help='one zoom level for all pictures')
     p.add_argument('--transparent', action='store_true', help='pictures without background')
-    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
 
     arguments = {k: v for k, v in vars(parser.parse_args()).items() if v is not None}
     command = arguments.pop('command')
@@ -157,7 +170,7 @@ def main():
         command = 'set_printable'
 
     try:
-        result = call(command, arguments, read_only=command == 'parts', document=document)
+        result = call(command, arguments, read_only=command in ('parts', 'views'), document=document)
         if save:
             try:
                 result.update(call('save', {}, document=document))

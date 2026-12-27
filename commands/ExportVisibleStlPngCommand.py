@@ -7,5 +7,5 @@ class ExportVisibleStlPngCommand(AbstractExportStlPngCommand):
 
     CMD_ID = 'export_stl_png_cmd_id'
 
-    def preselection(self, include_referenced_components: bool) -> list:
-        return export_helpers.visible_entities(include_referenced_components)
+    def preselection(self) -> list:
+        return export_helpers.visible_entities()

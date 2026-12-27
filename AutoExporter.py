@@ -14,6 +14,7 @@ try:
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
     from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
+    from .commands.SaveViewCommand import SaveViewCommand
     from .commands import PrintToggleCommand as print_toggle
 
     # Various Application event samples
@@ -97,6 +98,21 @@ try:
         }
     )
 
+    my_addin.add_command(
+        'Save render view',
+        SaveViewCommand,
+        {
+            'cmd_description': 'Store camera and visibility as a named view. The export renders every named view.',
+            'workspace': 'FusionSolidEnvironment',
+            'toolbar_tab_id': 'ToolsTab',
+            'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+            'cmd_resources': 'view_save',
+            'command_promoted': True,
+            'cmd_id': SaveViewCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
+
     toggle_options = {
         'cmd_description': 'Switch printing of the selected parts on or off. The icon shows the current state.',
         'workspace': 'FusionSolidEnvironment',
@@ -157,8 +173,6 @@ def run(context):
             pref[config.IMAGE_WIDTH_KEY] = config.IMAGE_WIDTH_DEFAULT_VALUE
         if not config.IMAGE_HEIGHT_KEY in pref:
             pref[config.IMAGE_HEIGHT_KEY] = config.IMAGE_HEIGHT_DEFAULT_VALUE
-        if not config.INCLUDE_REFERENCED_COMPONENTS_KEY in pref:
-            pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE
         if not config.VISUALIZATION_MODE_KEY in pref:
             pref[config.VISUALIZATION_MODE_KEY] = config.VISUALIZATION_MODE_DEFAULT_VALUE
         if not config.ZOOM_TO_FIT_KEY in pref:

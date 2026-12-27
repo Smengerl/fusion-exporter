@@ -4,7 +4,7 @@
 [![CAD](https://img.shields.io/badge/CAD-Autodesk_Fusion-green)](#)
 [![License](https://img.shields.io/badge/license-CC%20BY--SA%204.0-blue)](http://creativecommons.org/licenses/by-sa/4.0/)
 
-Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commit GitHub folder: one STL and one preview image per component, plus assembly previews.
+Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commit GitHub folder: one STL and one preview image per component, assembly previews and renderings of your named views.
 
 ## Table of Contents
 
@@ -24,7 +24,8 @@ This add-in automates exporting Fusion 360 designs (STL, PNG previews, etc.) and
 print/
 ├── stl/   lower_part.stl, middle_part.stl, ...   (turned for printing)
 ├── png/   lower_part.png, middle_part.png, ...
-└── zsb/   full.png            (assembly previews)
+├── zsb/   full.png            (assembly previews)
+└── rendering/ front.png, ...  (one rendering per named view)
 ```
 
 ## Features
@@ -72,12 +73,13 @@ The exporter creates a repository-ready structure with exported binaries and pre
 - A folder containing one `.stl` file per exported component that contains bodies, and one per exported body of the root component. Parts with a print bed face are turned for printing
 - A folder with preview images for the same parts, shown as they lie on the print bed
 - A folder with preview images for each assembly (component comprising of further components) including the full assembly of all components
+- A folder with a rendered picture for each [named view](#renderings-of-named-views) of the design
 
 **Set print bed face** and **Print on/off** are also in the quick access toolbar at the top of the window.
 
 ### Which parts are printed
 
-Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) can neither be excluded nor get a print bed face.
+Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) are different: they always show up in the assembly pictures while they are visible, and are never exported as parts, so they can neither be excluded nor get a print bed face. To export one anyway, pick it by hand in the dialog or name it with `--part`.
 
 ### Print orientation
 
@@ -95,16 +97,27 @@ While the export dialog is open, the bed faces are shown green. Parts without on
 
 Bodies in the root component get one file each, named after the body, so give them meaningful names.
 
+### Renderings of named views
+
+Every named view of the design is rendered to `rendering/<view name>.png` with Fusion's local renderer. The standard views (top, front, right, home) do not count. A named view of Fusion only holds the camera, so the add-in also remembers what is visible in it.
+
+1. Turn the model and hide what the picture should not show.
+2. Start **Save render view** (Utilities > Add-Ins panel) and enter a name. The same name updates the view; with **Keep its camera** only the visibility changes.
+3. Save the design.
+
+The export applies the visibility of each view, renders it and restores what was visible before. A view made by hand in Fusion has no stored visibility and shows what is visible when the export starts. Parts added later are visible in all views. A view renamed in Fusion loses its stored visibility.
+
+The picture is framed by the shorter side of its size, like a screenshot: a wider picture shows more left and right. Orthographic views are rendered with an almost parallel perspective camera. Rendering takes a few seconds per picture, more for large sizes, high quality and complex designs.
+
 ### Options
 
-The export dialog has four chapters, all collapsed at first. Settings are saved automatically when an export is started.
+The export dialog has five chapters, all collapsed at first. Settings are saved automatically when an export is started.
 
 **Components and bodies**
 
 | Option | Description |
 | --- | --- |
 | Selection | Components and root bodies to export. Preselected: all parts to print, or the visible ones of them, depending on the command. |
-| Referenced components | Also export referenced components, for example screws. Off by default. |
 
 <img src="./images/dialog_components.png" alt="Components chapter" width="380" />
 
@@ -115,7 +128,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | STL files | One `.stl` per part. |
 | Component pictures | One PNG per part. |
 | Assembly pictures | One PNG per component that only contains further components. |
-| Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden and referenced components are left out. |
+| Include full assembly | One PNG of the whole assembly. It shows all visible components, linked ones such as screws included. |
 | Turn to print orientation | On: STL files and part pictures show each part on its print bed face. Off: everything stays in assembly position. |
 
 <img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
@@ -131,11 +144,20 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 
 <img src="./images/dialog_pictures.png" alt="Pictures chapter" width="380" />
 
+**Renderings of named views**
+
+| Option | Description |
+| --- | --- |
+| Render named views | On by default. No effect for a design without named views. |
+| Width / Height | Picture size in pixels (108 to 4000), default 800 x 600. |
+| Quality | 25 to 100; 75 (default) is *Final* in Fusion, 100 *Excellent*. |
+| Transparent background | On by default. |
+
 **Folders and names**
 
 | Option | Description |
 | --- | --- |
-| STL folder, Component pictures folder, Assembly pictures folder | Sub folders below the export folder (defaults `/stl`, `/png`, `/zsb`). |
+| STL folder, Component pictures folder, Assembly pictures folder | Sub folders below the export folder (defaults `/stl`, `/png`, `/zsb`), **Renderings folder** (`/rendering`). |
 | Full assembly name | File name of the full assembly picture. |
 
 <img src="./images/dialog_folders.png" alt="Folders and names chapter" width="380" />
@@ -161,15 +183,17 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 
 | Command | What it does |
 | --- | --- |
-| `parts [--faces N] [--referenced]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
+| `parts [--faces N]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
 | `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
 | `exclude PART...`, `include PART...` | Sets whether parts are printed. `parts` shows it as `print`. Take `--save`. |
 | `save` | Saves the design. `mark` and `unmark` also take `--save`. |
-| `export --out DIR` | Exports all parts to print, also hidden ones. `--marked` takes only those with a bed face, `--visible` only visible ones, `--part NAME` (repeatable) exactly these, without assembly pictures. |
+| `views` | Lists the named views and what each one hides (`null`: nothing stored). |
+| `view NAME [--hide X]... [--show X]...` | Defines or updates a named view: camera and visibility as on screen, `--hide`/`--show` applied on top. X is a component, occurrence path or root body. With `--keep` the stored camera and visibility stay and only `--hide`/`--show` change them. Takes `--save`. |
+| `export --out DIR` | Exports all parts to print, also hidden ones. `--marked` takes only those with a bed face, `--visible` only visible ones, `--part NAME` (repeatable) exactly these, without assembly pictures and renderings. |
 
-Part names are those listed by `parts`; they are also the file names.
+Part names are those listed by `parts`; they are also the file names. Linked components are not listed.
 
 `export` prints the written files:
 
@@ -182,6 +206,8 @@ Part names are those listed by `parts`; they are also the file names.
   "zsb": ["/Users/me/my_project/print/zsb/full.png"],
   "turned": 1,
   "without_print_face": [],
+  "rendering": ["/Users/me/my_project/print/rendering/front.png"],
+  "views_without_visibility": [],
   "document": "my_design v3"
 }
 ```
@@ -197,14 +223,16 @@ The options of the dialog and their command line counterparts:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--marked`, `--visible`, `--part NAME` | all parts to print | only parts with a bed face, only visible ones, or exactly the named ones (also excluded ones) |
-| `--referenced` | off | include referenced components |
-| `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
+| `--no-stl`, `--no-png`, `--no-zsb`, `--no-full`, `--no-render` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture, renderings |
+| `--render-width`, `--render-height` | 800, 600 | size of the renderings (108 to 4000) |
+| `--render-quality` | 75 | 25 to 100 |
+| `--render-opaque` | off | renderings with background |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |
 | `--width`, `--height` | 800, 600 | picture size in pixels |
 | `--visual` | `current` | `current`, `line_drawing`, `shaded_edges`, `shaded_hidden_edges`, `wireframe`, `shaded_perspective` |
 | `--keep-scale` | off | one zoom level for all pictures |
 | `--transparent` | off | pictures without background |
-| `--stl-dir`, `--png-dir`, `--zsb-dir` | `/stl`, `/png`, `/zsb` | sub folders of `--out` |
+| `--stl-dir`, `--png-dir`, `--zsb-dir`, `--render-dir` | `/stl`, `/png`, `/zsb`, `/rendering` | sub folders of `--out` |
 | `--full-name` | `full` | file name of the full assembly picture |
 
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
@@ -212,7 +240,7 @@ The options of the dialog and their command line counterparts:
 ### Good to know
 
 - Width and height must be 100 to 8000, and at least one kind of file has to be left switched on.
-- A call that gets no answer within 15 minutes fails, but Fusion may still be working on it.
+- A call that gets no answer within 60 minutes fails, but Fusion may still be working on it.
 - It works on the **active** design. Add `--doc NAME` before the command (`./fusion_export.py --doc my_design export ...`) to fail instead of exporting the wrong one.
 - Output is JSON. Exit code 0: done, 1: failed (message on stderr), 2: wrong arguments. Parts without a bed face are exported in assembly position, listed in `without_print_face` and named in a warning on stderr; the exit code stays 0. With `--no-orient` there is no warning.
 - Marks are only kept once the design is saved (`--save` or `save`). This creates a new version.

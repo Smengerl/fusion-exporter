@@ -4,7 +4,9 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Callable, Optional, List, Set
 
+from .. import config
 from ..apper import apper
+from . import named_views
 from .print_orientation import orient_stl
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
@@ -195,7 +197,19 @@ def part_names() -> dict:
     return names
 
 
-def collect_parts(entities, include_referenced_components: bool):
+def is_linked(occ: adsk.fusion.Occurrence) -> bool:
+    """Inserted from another design (library screw and the like), or part of such a component.
+
+    Linked components show up in assembly pictures, but are only exported as parts if picked by hand.
+    """
+    while occ:
+        if occ.isReferencedComponent:
+            return True
+        occ = occ.assemblyContext
+    return False
+
+
+def collect_parts(entities):
     """Sort the selection into parts to export, assemblies to take a picture of and a number of skipped items."""
     marked = root_print_faces()
     parts, assemblies, skipped = [], [], 0
@@ -213,7 +227,7 @@ def collect_parts(entities, include_referenced_components: bool):
                 parts.append(Part(names[part_key(body)], marked.get(body.name), None, body, part_key(body) not in excluded))
             continue
         occ = body.assemblyContext if body else adsk.fusion.Occurrence.cast(entity)
-        if not occ or (occ.isReferencedComponent and not include_referenced_components) or component_key(occ.component) in seen:
+        if not occ or component_key(occ.component) in seen:
             skipped += 1
             continue
         seen.add(component_key(occ.component))
@@ -227,18 +241,18 @@ def collect_parts(entities, include_referenced_components: bool):
     return parts, assemblies, skipped
 
 
-def visible_entities(include_referenced_components: bool) -> list:
+def visible_entities() -> list:
     """Everything that is visible and to be printed: root bodies and occurrences at any depth."""
     root = apper.AppObjects().design.rootComponent
     excluded = excluded_parts()
     entities = [body for body in root.bRepBodies if body.isVisible and part_key(body) not in excluded]
     entities += [occ for occ in root.allOccurrences
-                 if occ.isVisible and (include_referenced_components or not occ.isReferencedComponent)
+                 if occ.isVisible and not is_linked(occ)
                  and not (is_exportable_component(occ) and part_key(occ.component) in excluded)]
     return entities
 
 
-def printable_entities(include_referenced_components: bool, marked_only: bool = False) -> list:
+def printable_entities(marked_only: bool = False) -> list:
     """Every part to be printed, hidden or not, plus the assemblies above it (for their pictures).
 
     With `marked_only` just the parts that have a print bed face.
@@ -249,7 +263,7 @@ def printable_entities(include_referenced_components: bool, marked_only: bool = 
                 if part_key(body) not in excluded and (not marked_only or body.name in marked)]
     assemblies, seen = {}, set()
     for occ in root.allOccurrences:
-        if occ.isReferencedComponent and not include_referenced_components:
+        if is_linked(occ):
             continue
         key = component_key(occ.component)
         if key in seen or not is_exportable_component(occ):
@@ -356,7 +370,6 @@ def is_exportable_component(occ: adsk.fusion.Occurrence) -> bool:
     return occ.component.bRepBodies.count > 0
 
 def export_components(components: List[adsk.fusion.Occurrence], 
-                      include_referenced_components: bool,
                       export_stl: bool, stl_path: Path,
                       export_zsb: bool, zsb_path: Path, 
                       full_zsb_export: bool, full_zsb_name: str,
@@ -367,30 +380,79 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       transparent_background: bool = False,
                       only: Optional[Set[str]] = None,
                       show_progress: bool = True,
-                      orient: bool = True) -> dict:
+                      orient: bool = True,
+                      render: Optional[dict] = None) -> dict:
     """Export the selection and return a report. No dialogs apart from the optional progress bar.
 
     With `only` (part names) every other part and all assembly pictures of the selection are left out.
     Without `orient` the print bed faces are ignored: STL and pictures stay in assembly position.
+    With `render` (path, width, height, quality, transparent) every named view is rendered.
     """
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
     state = ViewState(viewport, ao.root_comp)  # restored when the export is done
+    hidden = named_views.hidden_now() if render else None  # before the export changes any visibility
     try:
-        return _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
-                           components, include_referenced_components,
+        report = _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
+                           components,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
                            export_png, png_path, width, height, only, show_progress, orient)
+        report.update(render_views(render, hidden, show_progress) if render else {'rendering': []})
+        return report
     finally:
         state.restore()
 
 
-def collect_included_occurrences(root: adsk.fusion.Component,
-                                 include_referenced_components: bool) -> Set[str]:
+def render_views(render: dict, current: set, show_progress: bool) -> dict:
+    """One rendering per named view. A view without stored visibility shows what was visible before (`current`)."""
+    views = named_views.all_views()
+    files, as_current, used = [], [], set()
+    if not views:
+        return {'rendering': files}
+    ao = apper.AppObjects()
+    stored = named_views.stored_visibility()
+
+    dlg = None
+    if show_progress:
+        dlg = ao.ui.createProgressDialog()
+        dlg.cancelButtonText = 'Cancel'
+        dlg.isCancelButtonShown = True
+        dlg.show('Rendering', 'Named view %v of %m', 0, len(views), 0)
+
+    root = ao.root_comp
+    root.isJointsFolderLightBulbOn = root.isOriginFolderLightBulbOn = False
+    root.isSketchFolderLightBulbOn = root.isConstructionFolderLightBulbOn = False
+    renderer = named_views.Renderer(render['width'], render['height'], render['quality'], render['transparent'])
+    try:
+        for view in views:
+            if dlg:
+                if dlg.wasCancelled:
+                    break
+                dlg.progressValue += 1
+                adsk.doEvents()
+            stem = name = sanitize_filename(view.name)
+            number = 1
+            while name.lower() in used:
+                number += 1
+                name = f'{stem}_{number}'
+            used.add(name.lower())
+            if view.name not in stored:
+                as_current.append(view.name)
+            named_views.apply_visibility(stored.get(view.name, current))
+            out = str((render['path'] / f'{name}.png').resolve())
+            renderer.render(view.name, out)
+            files.append(out)
+    finally:
+        renderer.restore()
+        if dlg:
+            dlg.hide()
+    return {'rendering': files, 'views_without_visibility': as_current}
+
+
+def collect_included_occurrences(root: adsk.fusion.Component) -> Set[str]:
     """Entity tokens of all occurrences that make up the "full assembly" of the export.
 
-    Occurrences that are hidden in Fusion or referenced (unless wanted)
-    are left out together with everything below them. Must be called before the export changes any visibility.
+    Occurrences that are hidden in Fusion are left out together with everything below them. Must be called before the export changes any visibility.
     """
     included: Set[str] = set()
 
@@ -398,8 +460,6 @@ def collect_included_occurrences(root: adsk.fusion.Component,
         for i in range(occurrences.count):
             occ = occurrences.item(i)
             if not occ.isLightBulbOn:
-                continue
-            if occ.isReferencedComponent and not include_referenced_components:
                 continue
             included.add(occ.entityToken)
             walk(occ.childOccurrences)
@@ -420,7 +480,6 @@ def show_everything(root: adsk.fusion.Component, included: Set[str]):
 
 
 def _export_components(ao, view: ViewSettings, components: list,
-                       include_referenced_components: bool,
                        export_stl: bool, stl_path: Path,
                        export_zsb: bool, zsb_path: Path,
                        full_zsb_export: bool, full_zsb_name: str,
@@ -429,7 +488,7 @@ def _export_components(ao, view: ViewSettings, components: list,
                        only: Optional[Set[str]], show_progress: bool, orient: bool) -> dict:
 
     root = ao.root_comp
-    parts, assemblies, skipped = collect_parts(components, include_referenced_components)
+    parts, assemblies, skipped = collect_parts(components)
     if only is not None:
         parts, assemblies, skipped = [p for p in parts if p.name in only], [], 0
     total = len(parts) + len(assemblies)
@@ -449,7 +508,7 @@ def _export_components(ao, view: ViewSettings, components: list,
     stl_turned = 0
     without_print_face = []
 
-    included = collect_included_occurrences(root, include_referenced_components)
+    included = collect_included_occurrences(root)
 
     if not view.zoom_to_fit_each and (export_png or export_zsb or full_zsb_export):
         # One zoom level for all pictures: fit once on the whole assembly (=> true scale between pictures)
@@ -519,6 +578,8 @@ def _export_components(ao, view: ViewSettings, components: list,
 def report_text(report: dict) -> str:
     text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
             f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
+    if report['rendering']:
+        text += f"\n{len(report['rendering'])} named views rendered."
     if report['without_print_face']:
         text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
     if report['stl'] and not report['oriented']:
