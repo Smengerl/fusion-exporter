@@ -97,6 +97,9 @@ def main():
     p = commands.add_parser('parts', help='list the parts and their print bed faces')
     p.add_argument('--faces', type=int, default=0, metavar='N', help='also list the N largest planar faces per part')
 
+    p = commands.add_parser('bom', help='list what the model consists of, to check a parts list against it')
+    p.add_argument('--assembly', metavar='NAME', help='count one unit of this assembly instead of the whole design')
+
     p = commands.add_parser('mark', help='set the print bed face of a part')
     p.add_argument('part', nargs='?', help='part name, together with --down')
     group = p.add_mutually_exclusive_group(required=True)
@@ -170,7 +173,7 @@ def main():
         command = 'set_printable'
 
     try:
-        result = call(command, arguments, read_only=command in ('parts', 'views'), document=document)
+        result = call(command, arguments, read_only=command in ('parts', 'views', 'bom'), document=document)
         if save:
             try:
                 result.update(call('save', {}, document=document))

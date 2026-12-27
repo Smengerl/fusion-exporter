@@ -184,6 +184,7 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 | Command | What it does |
 | --- | --- |
 | `parts [--faces N]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
+| `bom [--assembly NAME]` | Lists what the design, or one unit of an assembly, consists of, with quantities. Writes no file, see [Check a parts list](#check-a-parts-list). |
 | `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
@@ -215,6 +216,24 @@ Part names are those listed by `parts`; they are also the file names. Linked com
 ### Use with AI agents
 
 An agent with a shell (for example Claude Code) calls the commands above. To choose a bed face it can look at the model through Fusion's own MCP server and then pass the direction or the face token to `mark`.
+
+### Check a parts list
+
+A hand-written parts list has prices, sources and notes that no model can supply. `bom` gives the quantities in the model to check it against:
+
+```
+./fusion_export.py --doc my_design bom --assembly enclosure_1x1
+```
+
+| Group | Contains |
+| --- | --- |
+| `printed` | parts to print. Unlike `export`, `bom` also leaves out names starting with `_`. |
+| `hardware` | linked components, such as screws and nuts inserted from Fusion's library |
+| `other` | everything else, such as modelled electronics, imported bearings or excluded parts |
+
+`assemblies` names the top-level assemblies. Hidden components are counted too. Copies marked `(1)` or `(Mirror)` count as the same part; copies with their own name, such as `_lever_mirrored`, are listed under `other`. An assembly of STEP imports, such as a circuit board, is one part. Screws that are not modelled cannot be counted.
+
+An AI agent can do the comparison: let it run `bom`, read your parts list and report where the quantities differ.
 
 ### Export options
 
