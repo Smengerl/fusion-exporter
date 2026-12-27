@@ -3,8 +3,6 @@
 All functions work on the active design, take and return plain JSON values and raise on errors.
 """
 import re
-import sys
-import time
 from pathlib import Path
 
 import adsk.core
@@ -194,7 +192,6 @@ def view(name: str, keep: bool = False, hide: list = (), show: list = ()) -> dic
 
 def save(description: str = 'AutoExporter') -> dict:
     document = apper.AppObjects().app.activeDocument
-    sys.autoexporter_silent_save = (document.name, time.time() + 120)  # no "Export on save" question
     if not document.save(description):
         raise RuntimeError('Fusion could not save the document')
     return {'saved': document.name}

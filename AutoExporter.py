@@ -18,7 +18,6 @@ try:
     from .commands import PrintToggleCommand as print_toggle
 
     # Various Application event samples
-    from .commands.ExportDocumentSavedEvents import ExportDocumentSavedEvent
 
     # Create our addin definition object
     my_addin: apper.FusionApp = apper.FusionApp(config.app_name, config.company_name, config.DEBUG)
@@ -136,7 +135,6 @@ try:
     app = adsk.core.Application.cast(adsk.core.Application.get())
     ui = app.userInterface
 
-    my_addin.add_document_event("auto_exporter_save_event", app.documentSaved, ExportDocumentSavedEvent)
     app_context.set_app(my_addin)
 
 
