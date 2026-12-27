@@ -195,7 +195,19 @@ def part_names() -> dict:
     return names
 
 
-def collect_parts(entities, include_referenced_components: bool):
+def is_linked(occ: adsk.fusion.Occurrence) -> bool:
+    """Inserted from another design (library screw and the like), or part of such a component.
+
+    Linked components show up in assembly pictures, but are only exported as parts if picked by hand.
+    """
+    while occ:
+        if occ.isReferencedComponent:
+            return True
+        occ = occ.assemblyContext
+    return False
+
+
+def collect_parts(entities):
     """Sort the selection into parts to export, assemblies to take a picture of and a number of skipped items."""
     marked = root_print_faces()
     parts, assemblies, skipped = [], [], 0
@@ -213,7 +225,7 @@ def collect_parts(entities, include_referenced_components: bool):
                 parts.append(Part(names[part_key(body)], marked.get(body.name), None, body, part_key(body) not in excluded))
             continue
         occ = body.assemblyContext if body else adsk.fusion.Occurrence.cast(entity)
-        if not occ or (occ.isReferencedComponent and not include_referenced_components) or component_key(occ.component) in seen:
+        if not occ or component_key(occ.component) in seen:
             skipped += 1
             continue
         seen.add(component_key(occ.component))
@@ -227,18 +239,18 @@ def collect_parts(entities, include_referenced_components: bool):
     return parts, assemblies, skipped
 
 
-def visible_entities(include_referenced_components: bool) -> list:
+def visible_entities() -> list:
     """Everything that is visible and to be printed: root bodies and occurrences at any depth."""
     root = apper.AppObjects().design.rootComponent
     excluded = excluded_parts()
     entities = [body for body in root.bRepBodies if body.isVisible and part_key(body) not in excluded]
     entities += [occ for occ in root.allOccurrences
-                 if occ.isVisible and (include_referenced_components or not occ.isReferencedComponent)
+                 if occ.isVisible and not is_linked(occ)
                  and not (is_exportable_component(occ) and part_key(occ.component) in excluded)]
     return entities
 
 
-def printable_entities(include_referenced_components: bool, marked_only: bool = False) -> list:
+def printable_entities(marked_only: bool = False) -> list:
     """Every part to be printed, hidden or not, plus the assemblies above it (for their pictures).
 
     With `marked_only` just the parts that have a print bed face.
@@ -249,7 +261,7 @@ def printable_entities(include_referenced_components: bool, marked_only: bool = 
                 if part_key(body) not in excluded and (not marked_only or body.name in marked)]
     assemblies, seen = {}, set()
     for occ in root.allOccurrences:
-        if occ.isReferencedComponent and not include_referenced_components:
+        if is_linked(occ):
             continue
         key = component_key(occ.component)
         if key in seen or not is_exportable_component(occ):
@@ -356,7 +368,6 @@ def is_exportable_component(occ: adsk.fusion.Occurrence) -> bool:
     return occ.component.bRepBodies.count > 0
 
 def export_components(components: List[adsk.fusion.Occurrence], 
-                      include_referenced_components: bool,
                       export_stl: bool, stl_path: Path,
                       export_zsb: bool, zsb_path: Path, 
                       full_zsb_export: bool, full_zsb_name: str,
@@ -378,19 +389,17 @@ def export_components(components: List[adsk.fusion.Occurrence],
     state = ViewState(viewport, ao.root_comp)  # restored when the export is done
     try:
         return _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
-                           components, include_referenced_components,
+                           components,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
                            export_png, png_path, width, height, only, show_progress, orient)
     finally:
         state.restore()
 
 
-def collect_included_occurrences(root: adsk.fusion.Component,
-                                 include_referenced_components: bool) -> Set[str]:
+def collect_included_occurrences(root: adsk.fusion.Component) -> Set[str]:
     """Entity tokens of all occurrences that make up the "full assembly" of the export.
 
-    Occurrences that are hidden in Fusion or referenced (unless wanted)
-    are left out together with everything below them. Must be called before the export changes any visibility.
+    Occurrences that are hidden in Fusion are left out together with everything below them. Must be called before the export changes any visibility.
     """
     included: Set[str] = set()
 
@@ -398,8 +407,6 @@ def collect_included_occurrences(root: adsk.fusion.Component,
         for i in range(occurrences.count):
             occ = occurrences.item(i)
             if not occ.isLightBulbOn:
-                continue
-            if occ.isReferencedComponent and not include_referenced_components:
                 continue
             included.add(occ.entityToken)
             walk(occ.childOccurrences)
@@ -420,7 +427,6 @@ def show_everything(root: adsk.fusion.Component, included: Set[str]):
 
 
 def _export_components(ao, view: ViewSettings, components: list,
-                       include_referenced_components: bool,
                        export_stl: bool, stl_path: Path,
                        export_zsb: bool, zsb_path: Path,
                        full_zsb_export: bool, full_zsb_name: str,
@@ -429,7 +435,7 @@ def _export_components(ao, view: ViewSettings, components: list,
                        only: Optional[Set[str]], show_progress: bool, orient: bool) -> dict:
 
     root = ao.root_comp
-    parts, assemblies, skipped = collect_parts(components, include_referenced_components)
+    parts, assemblies, skipped = collect_parts(components)
     if only is not None:
         parts, assemblies, skipped = [p for p in parts if p.name in only], [], 0
     total = len(parts) + len(assemblies)
@@ -449,7 +455,7 @@ def _export_components(ao, view: ViewSettings, components: list,
     stl_turned = 0
     without_print_face = []
 
-    included = collect_included_occurrences(root, include_referenced_components)
+    included = collect_included_occurrences(root)
 
     if not view.zoom_to_fit_each and (export_png or export_zsb or full_zsb_export):
         # One zoom level for all pictures: fit once on the whole assembly (=> true scale between pictures)

@@ -105,7 +105,7 @@ class PrintToggleCommand(apper.Fusion360CommandBase):
             printable = adsk.core.BoolValueCommandInput.cast(inputs.itemById(PRINT_INPUT_ID)).value
         if not parts:
             adsk.core.Application.get().userInterface.messageBox(
-                'Nothing to switch: linked components are only exported on request and cannot be excluded.')
+                'Nothing to switch: linked components are never exported as parts.')
             return
         set_printable(parts, printable)
 

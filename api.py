@@ -24,15 +24,18 @@ def _design():
     return design
 
 
-def _all_parts(include_referenced: bool) -> list:
-    """All parts of the design, hidden ones too."""
+def _entities(linked: bool) -> list:
     root = _design().rootComponent
-    entities = list(root.bRepBodies) + list(root.allOccurrences)
-    return export_helpers.collect_parts(entities, include_referenced)[0]
+    return list(root.bRepBodies) + [occ for occ in root.allOccurrences if linked or not export_helpers.is_linked(occ)]
+
+
+def _all_parts(linked: bool = False) -> list:
+    """All parts of the design, hidden ones too."""
+    return export_helpers.collect_parts(_entities(linked))[0]
 
 
 def _part(name: str):
-    parts = _all_parts(True)
+    parts = _all_parts(linked=True)
     for part in parts:
         if part.name == name:
             return part
@@ -52,10 +55,10 @@ def _face_info(face) -> dict:
             'normal': [round(v, 3) + 0.0 for v in export_helpers.face_normal(face)]}
 
 
-def parts(include_referenced: bool = False, faces: int = 0) -> dict:
+def parts(faces: int = 0) -> dict:
     """The parts with their print bed face, optionally with the `faces` largest planar faces of each."""
     result = []
-    for part in _all_parts(include_referenced):
+    for part in _all_parts():
         bodies = [part.body] if part.body else list(part.occ.bRepBodies)
         entry = {'name': part.name,
                  'print': part.printable,
@@ -108,7 +111,7 @@ def unmark(part: str) -> dict:
 def set_printable(names: list, printable: bool) -> dict:
     """Include parts in the print or exclude them from it."""
     found = [_part(name) for name in names]  # fails on a typo before anything is changed
-    linked = [part.name for part in found if part.occ and part.occ.isReferencedComponent]
+    linked = [part.name for part in found if export_helpers.is_linked(part.occ)]
     if linked:
         raise ValueError(f'Linked components cannot be switched: {", ".join(linked)}')
     marks.set_printable([part.body or part.occ.component for part in found], printable)
@@ -132,7 +135,7 @@ def export(out: str, select: str = 'print', only: list = None,
            width: int = config.IMAGE_WIDTH_DEFAULT_VALUE,
            height: int = config.IMAGE_HEIGHT_DEFAULT_VALUE,
            visual: str = config.VISUALIZATION_MODE_DEFAULT_VALUE,
-           zoom_to_fit: bool = True, transparent: bool = False, include_referenced: bool = False, orient: bool = True) -> dict:
+           zoom_to_fit: bool = True, transparent: bool = False, orient: bool = True) -> dict:
     """Export every part to be printed (default), only those with a bed face ('marked') or the visible ones.
 
     `only` names exactly the parts to export, whether they are printed or not.
@@ -149,15 +152,14 @@ def export(out: str, select: str = 'print', only: list = None,
     if only:
         for name in only:
             _part(name)  # fail on a typo instead of silently exporting less
-        root = _design().rootComponent
-        entities = list(root.bRepBodies) + list(root.allOccurrences)
-        include_referenced, zsb, full = True, False, False
+        entities = _entities(linked=True)  # naming a linked component is picking it by hand
+        zsb, full = False, False
     elif select == 'visible':
-        entities = export_helpers.visible_entities(include_referenced)
+        entities = export_helpers.visible_entities()
         if not entities and not full:
             raise ValueError('No visible part is to be printed')
     else:
-        entities = export_helpers.printable_entities(include_referenced, marked_only=select == 'marked')
+        entities = export_helpers.printable_entities(marked_only=select == 'marked')
         if not entities:
             raise ValueError('No part has a print bed face.' if select == 'marked'
                              else 'No part is to be printed.')
@@ -174,7 +176,7 @@ def export(out: str, select: str = 'print', only: list = None,
                 raise ValueError(f'{paths[key]}: {error}')
 
     report = export_helpers.export_components(
-        entities, include_referenced,
+        entities,
         stl, paths['stl'], zsb, paths['zsb'], full, full_name, png, paths['png'],
         width, height, visualization.normalize_mode(visual), zoom_to_fit, transparent,
         only=set(only) if only else None, show_progress=False, orient=orient)

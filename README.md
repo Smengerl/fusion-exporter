@@ -77,7 +77,7 @@ The exporter creates a repository-ready structure with exported binaries and pre
 
 ### Which parts are printed
 
-Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) can neither be excluded nor get a print bed face.
+Every part is printed unless you exclude it with **Print on/off**. Select components in the browser or parts in the view; the icon shows their state (green check: printed, red sign: not printed) and one click switches it. With nothing selected, or a mix of both, the button opens a dialog instead. An assembly stands for all parts in it. Excluded parts get no STL and no part picture from **Export all parts to print** and **Export all visible**; they still appear in assembly pictures, and you can still pick one by hand. They are collected in the selection set **Nicht drucken**. Setting a print bed face includes a part again. Save the design to keep the setting. Linked components (inserted from another design, such as library screws) are different: they always show up in the assembly pictures while they are visible, and are never exported as parts, so they can neither be excluded nor get a print bed face. To export one anyway, pick it by hand in the dialog or name it with `--part`.
 
 ### Print orientation
 
@@ -104,7 +104,6 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | Option | Description |
 | --- | --- |
 | Selection | Components and root bodies to export. Preselected: all parts to print, or the visible ones of them, depending on the command. |
-| Referenced components | Also export referenced components, for example screws. Off by default. |
 
 <img src="./images/dialog_components.png" alt="Components chapter" width="380" />
 
@@ -115,7 +114,7 @@ The export dialog has four chapters, all collapsed at first. Settings are saved 
 | STL files | One `.stl` per part. |
 | Component pictures | One PNG per part. |
 | Assembly pictures | One PNG per component that only contains further components. |
-| Include full assembly | One PNG of the whole assembly. It only shows components that take part in the export: hidden and referenced components are left out. |
+| Include full assembly | One PNG of the whole assembly. It shows all visible components, linked ones such as screws included. |
 | Turn to print orientation | On: STL files and part pictures show each part on its print bed face. Off: everything stays in assembly position. |
 
 <img src="./images/dialog_what_to_export.png" alt="What to export chapter" width="380" />
@@ -161,7 +160,7 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 
 | Command | What it does |
 | --- | --- |
-| `parts [--faces N] [--referenced]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
+| `parts [--faces N]` | Lists the parts with their print bed face, with `--faces` also the N largest planar faces of each (token, area in mm², normal). |
 | `mark PART --down=DIR` | Marks the outermost planar face of the part that points to `+x`, `-x`, `+y`, `-y`, `+z` or `-z` of the design. Write it with `=`. |
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
@@ -169,7 +168,7 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 | `save` | Saves the design. `mark` and `unmark` also take `--save`. |
 | `export --out DIR` | Exports all parts to print, also hidden ones. `--marked` takes only those with a bed face, `--visible` only visible ones, `--part NAME` (repeatable) exactly these, without assembly pictures. |
 
-Part names are those listed by `parts`; they are also the file names.
+Part names are those listed by `parts`; they are also the file names. Linked components are not listed.
 
 `export` prints the written files:
 
@@ -197,7 +196,6 @@ The options of the dialog and their command line counterparts:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--marked`, `--visible`, `--part NAME` | all parts to print | only parts with a bed face, only visible ones, or exactly the named ones (also excluded ones) |
-| `--referenced` | off | include referenced components |
 | `--no-stl`, `--no-png`, `--no-zsb`, `--no-full` | all on | leave out STL files, part pictures, assembly pictures, full assembly picture |
 | `--no-orient` | off | ignore print bed faces: STL and pictures stay in assembly position |
 | `--width`, `--height` | 800, 600 | picture size in pixels |

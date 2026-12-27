@@ -96,7 +96,6 @@ def main():
 
     p = commands.add_parser('parts', help='list the parts and their print bed faces')
     p.add_argument('--faces', type=int, default=0, metavar='N', help='also list the N largest planar faces per part')
-    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
 
     p = commands.add_parser('mark', help='set the print bed face of a part')
     p.add_argument('part', nargs='?', help='part name, together with --down')
@@ -139,7 +138,6 @@ def main():
     p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'shaded_hidden_edges', 'wireframe', 'shaded_perspective'])
     p.add_argument('--keep-scale', action='store_false', dest='zoom_to_fit', help='one zoom level for all pictures')
     p.add_argument('--transparent', action='store_true', help='pictures without background')
-    p.add_argument('--referenced', action='store_true', dest='include_referenced', help='include referenced components')
 
     arguments = {k: v for k, v in vars(parser.parse_args()).items() if v is not None}
     command = arguments.pop('command')

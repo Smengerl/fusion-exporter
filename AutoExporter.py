@@ -157,8 +157,6 @@ def run(context):
             pref[config.IMAGE_WIDTH_KEY] = config.IMAGE_WIDTH_DEFAULT_VALUE
         if not config.IMAGE_HEIGHT_KEY in pref:
             pref[config.IMAGE_HEIGHT_KEY] = config.IMAGE_HEIGHT_DEFAULT_VALUE
-        if not config.INCLUDE_REFERENCED_COMPONENTS_KEY in pref:
-            pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE
         if not config.VISUALIZATION_MODE_KEY in pref:
             pref[config.VISUALIZATION_MODE_KEY] = config.VISUALIZATION_MODE_DEFAULT_VALUE
         if not config.ZOOM_TO_FIT_KEY in pref:

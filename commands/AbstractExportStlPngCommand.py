@@ -23,7 +23,6 @@ EXPORT_STL_INPUT_ID = 'export_stl_filest_input_id'
 STL_SUB_PATH_INPUT_ID = 'stl_sub_path_input_id'
 IMAGE_WIDTH_INPUT_ID = 'image_width_input_id'
 IMAGE_HEIGHT_INPUT_ID = 'image_height_input_id'
-INCLUDE_REFERENCED_COMPONENTS_INPUT_ID = 'transparency_input_id'
 VISUALIZATION_INPUT_ID = 'visualization_input_id'
 VISUALIZATION_PREVIEW_INPUT_ID = 'visualization_preview_input_id'
 ZOOM_TO_FIT_INPUT_ID = 'zoom_to_fit_input_id'
@@ -94,9 +93,7 @@ def _print_parts(values: dict):
     if not (values.get(EXPORT_STL_INPUT_ID, config.EXPORT_STL_DEFAULT_VALUE)
             or values.get(EXPORT_PNG_INPUT_ID, config.EXPORT_PNG_DEFAULT_VALUE)):
         return []
-    parts, _, _ = export_helpers.collect_parts(
-        values.get(COMPONENTS_NAME_INPUT_ID) or [],
-        bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID)))
+    parts, _, _ = export_helpers.collect_parts(values.get(COMPONENTS_NAME_INPUT_ID) or [])
     return [(part.name, part.face, [part.body] if part.body else list(part.occ.bRepBodies)) for part in parts]
 
 
@@ -117,7 +114,7 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
 
 
     @abstractmethod
-    def preselection(self, include_referenced_components: bool) -> list:
+    def preselection(self) -> list:
         """The occurrences and root bodies that are selected when the dialog opens."""
 
 
@@ -250,7 +247,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             ao.ui.messageBox('Invalid image size values')  # type: ignore
             return
 
-        include_referenced_components = bool(values.get(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, config.INCLUDE_REFERENCED_COMPONENTS_DEFAULT_VALUE))
         mode = visualization.mode_from_label(values.get(VISUALIZATION_INPUT_ID))
         zoom_to_fit = bool(values.get(ZOOM_TO_FIT_INPUT_ID, config.ZOOM_TO_FIT_DEFAULT_VALUE))
         transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
@@ -266,7 +262,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         pref[config.EXPORT_FULL_ZSB_NAME_KEY] = full_zsb_name
         pref[config.EXPORT_PNG_KEY] = export_png
         pref[config.PNG_SUB_PATH_KEY] = png_sub
-        pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY] = include_referenced_components
         pref[config.IMAGE_WIDTH_KEY] = w
         pref[config.IMAGE_HEIGHT_KEY] = h
         pref[config.VISUALIZATION_MODE_KEY] = mode
@@ -277,7 +272,6 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         # Delegate actual export logic to helper module
         report = export_helpers.export_components(
             components,
-            include_referenced_components,
             export_stl, stl_path,
             export_zsb, zsb_path,
             full_zsb_export, full_zsb_name,
@@ -304,10 +298,8 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.Occurrences)
             sel.addSelectionFilter(adsk.core.SelectionCommandInput.SolidBodies)
             sel.setSelectionLimits(0, 0)
-            for entity in self.preselection(pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY]):
+            for entity in self.preselection():
                 sel.addSelection(entity)
-        ref_box = comp_group.children.addBoolValueInput(INCLUDE_REFERENCED_COMPONENTS_INPUT_ID, 'Referenced components', True, '', pref[config.INCLUDE_REFERENCED_COMPONENTS_KEY])
-        ref_box.tooltip = 'Include screws and other referenced components'
 
         # --- What to export ---------------------------------------------------------------------
         what_group = inputs.addGroupCommandInput(WHAT_GROUP_ID, 'What to export')
