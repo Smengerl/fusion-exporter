@@ -100,7 +100,7 @@ def export_stl_to_file(file_name: str, occ: adsk.fusion.Occurrence):
     """
     ao = apper.AppObjects()
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     occs = root.occurrences
     for i in range(occs.count):
         other = occs.item(i)
@@ -298,7 +298,7 @@ def export_full_assembly_image(file_name: str, width: int, height: int, view: Vi
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     root.isJointsFolderLightBulbOn = False
     root.isOriginFolderLightBulbOn = False
     root.isSketchFolderLightBulbOn = False
@@ -321,7 +321,7 @@ def export_png_to_file(file_name: str, occ: adsk.fusion.Occurrence, width: int, 
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     root.isJointsFolderLightBulbOn = False
     root.isOriginFolderLightBulbOn = False
     root.isSketchFolderLightBulbOn = False
@@ -346,7 +346,7 @@ def export_body_png_to_file(file_name: str, body: adsk.fusion.BRepBody, width: i
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     root.isJointsFolderLightBulbOn = False
     root.isOriginFolderLightBulbOn = False
     root.isSketchFolderLightBulbOn = False
@@ -369,6 +369,23 @@ def is_zsb(occ: adsk.fusion.Occurrence) -> bool:
 def is_exportable_component(occ: adsk.fusion.Occurrence) -> bool:
     return occ.component.bRepBodies.count > 0
 
+
+def leave_other_workspace(ao):
+    """Go back to the design. In the Animation workspace the pictures would show the storyboard, not the design."""
+    def in_design():
+        product = ao.app.activeProduct
+        return product is not None and product.productType == 'DesignProductType'
+
+    if in_design():
+        return
+    workspace = ao.ui.workspaces.itemById('FusionSolidEnvironment')
+    if workspace:
+        workspace.activate()
+        adsk.doEvents()
+    if not in_design():
+        raise RuntimeError('Switch to the workspace "Design" and export again')
+
+
 def export_components(components: List[adsk.fusion.Occurrence], 
                       export_stl: bool, stl_path: Path,
                       export_zsb: bool, zsb_path: Path, 
@@ -389,8 +406,9 @@ def export_components(components: List[adsk.fusion.Occurrence],
     With `render` (path, width, height, quality, transparent) every named view is rendered.
     """
     ao = apper.AppObjects()
+    leave_other_workspace(ao)
     viewport = ao.app.activeViewport
-    state = ViewState(viewport, ao.root_comp)  # restored when the export is done
+    state = ViewState(viewport, ao.design.rootComponent)  # restored when the export is done
     hidden = named_views.hidden_now() if render else None  # before the export changes any visibility
     try:
         report = _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
@@ -419,7 +437,7 @@ def render_views(render: dict, current: set, show_progress: bool) -> dict:
         dlg.isCancelButtonShown = True
         dlg.show('Rendering', 'Named view %v of %m', 0, len(views), 0)
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     root.isJointsFolderLightBulbOn = root.isOriginFolderLightBulbOn = False
     root.isSketchFolderLightBulbOn = root.isConstructionFolderLightBulbOn = False
     renderer = named_views.Renderer(render['width'], render['height'], render['quality'], render['transparent'])
@@ -487,7 +505,7 @@ def _export_components(ao, view: ViewSettings, components: list,
                        width: int, height: int,
                        only: Optional[Set[str]], show_progress: bool, orient: bool) -> dict:
 
-    root = ao.root_comp
+    root = ao.design.rootComponent
     parts, assemblies, skipped = collect_parts(components)
     if only is not None:
         parts, assemblies, skipped = [p for p in parts if p.name in only], [], 0
