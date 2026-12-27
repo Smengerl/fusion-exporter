@@ -185,6 +185,17 @@ class Renderer:
         self._rendering.isBackgroundTransparent = transparent
 
     def render(self, view_name: str, file_name: str):
+        # Fusion sometimes drops the render job while it is being polled. Only that is retried: after a timeout
+        # the old job may still be running, and other failures would just come back.
+        for attempt in range(1, 4):
+            try:
+                return self._render(view_name, file_name)
+            except RuntimeError as error:
+                if attempt == 3 or "render job doesn't exist" not in str(error):
+                    raise
+                adsk.core.Application.get().log(f'Render job of "{view_name}" was lost, attempt {attempt + 1} of 3')
+
+    def _render(self, view_name: str, file_name: str):
         Path(file_name).unlink(missing_ok=True)  # so an old picture cannot pass for the new one
         future = self._rendering.startLocalRender(file_name, self.cameras[view_name])
         running = (adsk.fusion.LocalRenderStates.QueuedLocalRenderState,
