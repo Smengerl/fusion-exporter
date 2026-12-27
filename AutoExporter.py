@@ -14,6 +14,7 @@ try:
     from .commands.ExportVisibleStlPngCommand import ExportVisibleStlPngCommand
     from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
+    from .commands.SaveViewCommand import SaveViewCommand
     from .commands import PrintToggleCommand as print_toggle
 
     # Various Application event samples
@@ -93,6 +94,21 @@ try:
             'cmd_resources': 'bedface_clear',
             'command_promoted': True,
             'cmd_id': ClearPrintFaceCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
+
+    my_addin.add_command(
+        'Save render view',
+        SaveViewCommand,
+        {
+            'cmd_description': 'Store camera and visibility as a named view. The export renders every named view.',
+            'workspace': 'FusionSolidEnvironment',
+            'toolbar_tab_id': 'ToolsTab',
+            'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+            'cmd_resources': 'view_save',
+            'command_promoted': True,
+            'cmd_id': SaveViewCommand.CMD_ID,
             'debug': config.DEBUG,
         }
     )

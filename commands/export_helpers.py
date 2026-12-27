@@ -4,7 +4,9 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Callable, Optional, List, Set
 
+from .. import config
 from ..apper import apper
+from . import named_views
 from .print_orientation import orient_stl
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
@@ -378,22 +380,73 @@ def export_components(components: List[adsk.fusion.Occurrence],
                       transparent_background: bool = False,
                       only: Optional[Set[str]] = None,
                       show_progress: bool = True,
-                      orient: bool = True) -> dict:
+                      orient: bool = True,
+                      render: Optional[dict] = None) -> dict:
     """Export the selection and return a report. No dialogs apart from the optional progress bar.
 
     With `only` (part names) every other part and all assembly pictures of the selection are left out.
     Without `orient` the print bed faces are ignored: STL and pictures stay in assembly position.
+    With `render` (path, width, height, quality, transparent) every named view is rendered.
     """
     ao = apper.AppObjects()
     viewport = ao.app.activeViewport
     state = ViewState(viewport, ao.root_comp)  # restored when the export is done
+    hidden = named_views.hidden_now() if render else None  # before the export changes any visibility
     try:
-        return _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
+        report = _export_components(ao, ViewSettings(visualization_mode, zoom_to_fit_each, transparent_background),
                            components,
                            export_stl, stl_path, export_zsb, zsb_path, full_zsb_export, full_zsb_name,
                            export_png, png_path, width, height, only, show_progress, orient)
+        report.update(render_views(render, hidden, show_progress) if render else {'rendering': []})
+        return report
     finally:
         state.restore()
+
+
+def render_views(render: dict, current: set, show_progress: bool) -> dict:
+    """One rendering per named view. A view without stored visibility shows what was visible before (`current`)."""
+    views = named_views.all_views()
+    files, as_current, used = [], [], set()
+    if not views:
+        return {'rendering': files}
+    ao = apper.AppObjects()
+    stored = named_views.stored_visibility()
+
+    dlg = None
+    if show_progress:
+        dlg = ao.ui.createProgressDialog()
+        dlg.cancelButtonText = 'Cancel'
+        dlg.isCancelButtonShown = True
+        dlg.show('Rendering', 'Named view %v of %m', 0, len(views), 0)
+
+    root = ao.root_comp
+    root.isJointsFolderLightBulbOn = root.isOriginFolderLightBulbOn = False
+    root.isSketchFolderLightBulbOn = root.isConstructionFolderLightBulbOn = False
+    renderer = named_views.Renderer(render['width'], render['height'], render['quality'], render['transparent'])
+    try:
+        for view in views:
+            if dlg:
+                if dlg.wasCancelled:
+                    break
+                dlg.progressValue += 1
+                adsk.doEvents()
+            stem = name = sanitize_filename(view.name)
+            number = 1
+            while name.lower() in used:
+                number += 1
+                name = f'{stem}_{number}'
+            used.add(name.lower())
+            if view.name not in stored:
+                as_current.append(view.name)
+            named_views.apply_visibility(stored.get(view.name, current))
+            out = str((render['path'] / f'{name}.png').resolve())
+            renderer.render(view.name, out)
+            files.append(out)
+    finally:
+        renderer.restore()
+        if dlg:
+            dlg.hide()
+    return {'rendering': files, 'views_without_visibility': as_current}
 
 
 def collect_included_occurrences(root: adsk.fusion.Component) -> Set[str]:
@@ -525,6 +578,8 @@ def _export_components(ao, view: ViewSettings, components: list,
 def report_text(report: dict) -> str:
     text = (f"Export finished.\n{report['selected']} items selected of which {report['skipped']} were skipped.\n\n"
             f"{len(report['stl'])} STL exported.\n{len(report['zsb'])} ZSB exported.\n{len(report['png'])} PNG exported.")
+    if report['rendering']:
+        text += f"\n{len(report['rendering'])} named views rendered."
     if report['without_print_face']:
         text += f"\nWARNING, no print bed face: {', '.join(report['without_print_face'])}"
     if report['stl'] and not report['oriented']:

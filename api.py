@@ -12,7 +12,7 @@ import adsk.fusion
 from . import config
 from .apper import apper
 from .commands import SetPrintFaceCommand as marks
-from .commands import export_helpers, visualization
+from .commands import export_helpers, named_views, visualization
 
 DIRECTIONS = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 
@@ -118,7 +118,22 @@ def set_printable(names: list, printable: bool) -> dict:
     return {'printed' if printable else 'not_printed': names}
 
 
-def save(description: str = 'AutoExporter: print bed faces') -> dict:
+def views() -> dict:
+    """The named views with what each one hides (None: nothing stored, rendered with the current visibility)."""
+    _design()
+    stored = named_views.stored_visibility()
+    return {'document': apper.AppObjects().app.activeDocument.name,
+            'views': [{'name': view.name, 'hidden': sorted(stored[view.name]) if view.name in stored else None}
+                      for view in named_views.all_views()]}
+
+
+def view(name: str, keep: bool = False, hide: list = (), show: list = ()) -> dict:
+    """Define or update a named view from what is on screen."""
+    _design()
+    return named_views.save_view(name, keep, hide, show)
+
+
+def save(description: str = 'AutoExporter') -> dict:
     document = apper.AppObjects().app.activeDocument
     sys.autoexporter_silent_save = (document.name, time.time() + 120)  # no "Export on save" question
     if not document.save(description):
@@ -135,18 +150,32 @@ def export(out: str, select: str = 'print', only: list = None,
            width: int = config.IMAGE_WIDTH_DEFAULT_VALUE,
            height: int = config.IMAGE_HEIGHT_DEFAULT_VALUE,
            visual: str = config.VISUALIZATION_MODE_DEFAULT_VALUE,
-           zoom_to_fit: bool = True, transparent: bool = False, orient: bool = True) -> dict:
+           zoom_to_fit: bool = True, transparent: bool = False, orient: bool = True,
+           render: bool = True,
+           render_dir: str = config.RENDER_SUB_PATH_DEFAULT_VALUE,
+           render_width: int = config.RENDER_WIDTH_DEFAULT_VALUE,
+           render_height: int = config.RENDER_HEIGHT_DEFAULT_VALUE,
+           render_quality: int = config.RENDER_QUALITY_DEFAULT_VALUE,
+           render_transparent: bool = config.RENDER_TRANSPARENT_DEFAULT_VALUE) -> dict:
     """Export every part to be printed (default), only those with a bed face ('marked') or the visible ones.
 
     `only` names exactly the parts to export, whether they are printed or not.
     """
     _design()
-    if not (stl or png or zsb or full):
-        raise ValueError('Nothing to export: STL files and all pictures are switched off')
+    render = render and not only and bool(named_views.all_views())
+    if not (stl or png or zsb or full or render):
+        raise ValueError('Nothing to export: STL files, pictures and renderings are switched off')
+    if render:
+        low, high = config.RENDER_MIN_SIZE, config.RENDER_MAX_SIZE
+        if not all(low <= size <= high for size in (render_width, render_height)):
+            raise ValueError(f'Width and height of renderings must be between {low} and {high}')
+        if not 25 <= render_quality <= 100:
+            raise ValueError('The render quality must be between 25 and 100')
     if not all(100 <= size <= config.IMAGE_MAX_SIZE for size in (width, height)):
         raise ValueError(f'Width and height must be between 100 and {config.IMAGE_MAX_SIZE}')
     for label, wanted, value in (('STL folder', stl, stl_dir), ('picture folder', png, png_dir),
-                                 ('assembly folder', zsb or full, zsb_dir), ('full assembly name', full, full_name)):
+                                 ('assembly folder', zsb or full, zsb_dir), ('full assembly name', full, full_name),
+                                 ('rendering folder', render, render_dir)):
         if wanted and not value.strip():
             raise ValueError(f'The {label} must not be empty')
     if only:
@@ -168,7 +197,8 @@ def export(out: str, select: str = 'print', only: list = None,
     if not base.is_absolute():
         raise ValueError(f'The export folder must be an absolute path: {out}')
     paths = {}
-    for key, wanted, sub in (('stl', stl, stl_dir), ('png', png, png_dir), ('zsb', zsb or full, zsb_dir)):
+    for key, wanted, sub in (('stl', stl, stl_dir), ('png', png, png_dir), ('zsb', zsb or full, zsb_dir),
+                             ('render', render, render_dir)):
         paths[key] = base / sub.lstrip('/') if wanted else base
         if wanted:
             error = export_helpers.check_folder_validity(paths[key])
@@ -179,6 +209,8 @@ def export(out: str, select: str = 'print', only: list = None,
         entities,
         stl, paths['stl'], zsb, paths['zsb'], full, full_name, png, paths['png'],
         width, height, visualization.normalize_mode(visual), zoom_to_fit, transparent,
-        only=set(only) if only else None, show_progress=False, orient=orient)
+        only=set(only) if only else None, show_progress=False, orient=orient,
+        render={'path': paths['render'], 'width': render_width, 'height': render_height,
+                'quality': render_quality, 'transparent': render_transparent} if render else None)
     report['document'] = apper.AppObjects().app.activeDocument.name
     return report

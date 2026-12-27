@@ -60,6 +60,7 @@ def badge(d, kind):
 ICONS = {
     'export_print': (printer, 'export'),
     'export_visible': (eye, 'export'),
+    'view_save': (eye, 'check'),
     'bedface': (bed_part, None),
     'bedface_clear': (bed_part, 'remove'),
     'printer_toggle': (printer, None),

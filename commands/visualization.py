@@ -182,6 +182,8 @@ class ViewState:
         self._components = []
         self._occurrences = []
         self._bodies = [(body, body.isLightBulbOn) for body in root.bRepBodies]
+        for occ in root.allOccurrences:  # named views switch bodies inside components too
+            self._bodies += [(body, body.isLightBulbOn) for body in occ.bRepBodies]
         self._remember_component(root)
         self._remember_children(root.occurrences)
 
@@ -209,7 +211,7 @@ class ViewState:
         for occ, visible in self._occurrences:
             attempt(lambda: setattr(occ, 'isLightBulbOn', visible))
         for body, visible in self._bodies:
-            attempt(lambda: setattr(body, 'isLightBulbOn', visible))
+            attempt(lambda: body.isLightBulbOn != visible and setattr(body, 'isLightBulbOn', visible))
         attempt(lambda: setattr(self._viewport, 'visualStyle', self._style))
         self._camera.isSmoothTransition = False
         attempt(lambda: setattr(self._viewport, 'camera', self._camera))
