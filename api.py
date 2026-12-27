@@ -2,6 +2,7 @@
 
 All functions work on the active design, take and return plain JSON values and raise on errors.
 """
+import re
 import sys
 import time
 from pathlib import Path
@@ -69,6 +70,64 @@ def parts(faces: int = 0) -> dict:
             entry['faces'] = [_face_info(f) for f in largest]
         result.append(entry)
     return {'document': apper.AppObjects().app.activeDocument.name, 'parts': result}
+
+
+def _bom_name(name: str) -> str:
+    """Copies and mirrored imports count as the same part: "_Bearing (1)(Mirror)" is "Bearing"."""
+    return re.sub(r'(\s*\((\d+|Mirror|Spiegeln)\))+$', '', name).lstrip('_')
+
+
+def bom(assembly: str = None) -> dict:
+    """What the model, or one assembly of it, consists of. Hidden components count too.
+
+    printed: parts to print (names starting with "_" are not printed), hardware: linked components such as
+    library screws, other: everything else, e.g. modelled electronics. An assembly of STEP imports is one part.
+    """
+    design = _design()
+    root = design.rootComponent
+    tops, bodies = list(root.occurrences), list(root.bRepBodies)
+    if assembly:
+        found = [o for o in root.allOccurrences if assembly in (o.name, o.component.name)]
+        if not found:
+            raise ValueError(f'No assembly named "{assembly}". '
+                             f'Top level: {", ".join(o.component.name for o in tops)}')
+        tops, bodies = found[:1], []  # one unit, even if the assembly is used several times
+
+    names, excluded = export_helpers.part_names(), export_helpers.excluded_parts()
+    found = {'printed': {}, 'hardware': {}, 'other': {}}
+
+    def count(kind, name):
+        found[kind].setdefault(name, {'name': name, 'qty': 0})['qty'] += 1
+
+    for body in bodies:
+        key = export_helpers.part_key(body)
+        if key not in excluded and not body.name.startswith('_'):
+            count('printed', names[key])
+        else:
+            count('other', _bom_name(body.name))
+
+    pending = tops
+    while pending:
+        occ = pending.pop()
+        component, children = occ.component, list(occ.childOccurrences)
+        if any(c.component.name.lower().endswith(('.stp', '.step')) for c in children):
+            count('other', _bom_name(component.name))
+            continue
+        pending += children
+        if not component.bRepBodies.count:
+            continue
+        key = export_helpers.part_key(component)
+        if export_helpers.is_linked(occ):
+            count('hardware', _bom_name(component.name))
+        elif key not in excluded and not component.name.startswith('_'):
+            count('printed', names[key])
+        else:
+            count('other', _bom_name(component.name))
+
+    result = {'document': apper.AppObjects().app.activeDocument.name, 'assembly': assembly}
+    result.update({kind: sorted(entries.values(), key=lambda e: e['name']) for kind, entries in found.items()})
+    result['assemblies'] = [o.component.name for o in root.occurrences if o.childOccurrences.count]
+    return result
 
 
 def mark(part: str = None, down: str = None, face: str = None) -> dict:
