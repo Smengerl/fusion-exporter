@@ -10,8 +10,8 @@ import json
 import os
 import socket
 import sys
+import tempfile
 import urllib.request
-import uuid
 from pathlib import Path
 
 URL = os.environ.get('FUSION_MCP_URL', 'http://127.0.0.1:27182/mcp')
@@ -23,6 +23,18 @@ import importlib, importlib.util, json, re, sys
 import adsk.core
 
 def run(_context):
+    try:
+        answer = {{'result': call()}}
+    except Exception as e:
+        write({{'error': str(e) or repr(e)}})
+        raise  # Fusion rolls back a failed script
+    write(answer)
+
+def write(answer):
+    with open({answer!r}, 'w', encoding='utf-8') as file:
+        json.dump(answer, file)
+
+def call():
     expected = {document!r}
     if expected:  # checked in the same script run, so nobody can switch the document in between
         active = adsk.core.Application.get().activeDocument.name
@@ -35,7 +47,7 @@ def run(_context):
     spec.submodule_search_locations = [{root!r}]
     sys.modules[name] = importlib.util.module_from_spec(spec)
     api = importlib.import_module(name + '.api')
-    print({marker!r} + json.dumps(api.{function}(**json.loads({arguments!r}))))
+    return api.{function}(**json.loads({arguments!r}))
 '''
 
 
@@ -72,20 +84,24 @@ class Mcp:
 
 def call(function: str, arguments: dict, read_only: bool = False, document: str = None):
     """Run api.<function>(**arguments) in Fusion and return its result."""
-    marker = f'@@{uuid.uuid4().hex}@@'  # other output may end up in the same response
-    script = SCRIPT.format(root=str(Path(__file__).resolve().parent), marker=marker,
-                           function=function, document=document, arguments=json.dumps(arguments))
-    result = Mcp(URL).request('tools/call', {
-        'name': 'fusion_mcp_execute',
-        'arguments': {'featureType': 'script', 'object': {'script': script, 'readOnly': read_only}}})
+    with tempfile.TemporaryDirectory() as folder:
+        # The answer comes back in a file: Fusion sometimes stops returning printed text until it is restarted.
+        answer = Path(folder, 'answer.json')
+        script = SCRIPT.format(root=str(Path(__file__).resolve().parent), answer=str(answer),
+                               function=function, document=document, arguments=json.dumps(arguments))
+        result = Mcp(URL).request('tools/call', {
+            'name': 'fusion_mcp_execute',
+            'arguments': {'featureType': 'script', 'object': {'script': script, 'readOnly': read_only}}})
+        if answer.exists():
+            data = json.loads(answer.read_text(encoding='utf-8'))
+            if 'error' in data:
+                raise RuntimeError(data['error'])
+            return data['result']
     text = '\n'.join(c.get('text', '') for c in result.get('content', []))
     try:
         text = json.loads(text).get('message') or text
     except (ValueError, AttributeError):
         pass
-    for line in text.splitlines():
-        if marker in line:
-            return json.loads(line.split(marker, 1)[1])
     raise RuntimeError(text or json.dumps(result))
 
 
