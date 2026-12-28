@@ -150,8 +150,10 @@ def print_face(occ: adsk.fusion.Occurrence):
     return None
 
 
-def face_normal(face):
-    """Outward normal (assembly coordinates) of a face, or None."""
+def face_normal(face, in_component: bool = False):
+    """Outward normal of a face, or None. In assembly coordinates, or in those of its component."""
+    if face and in_component:
+        face = face.nativeObject or face  # None for a face that is not seen from an assembly
     if face:
         ok, normal = face.evaluator.getNormalAtPoint(face.pointOnFace)
         if ok:
@@ -557,7 +559,8 @@ def _export_components(ao, view: ViewSettings, components: list,
                 export_stl_to_file(out_stl, part.occ)
             stl_files.append(out_stl)
             if normal:
-                orient_stl(Path(out_stl), Path(out_stl), normal)
+                # Fusion writes the STL in the coordinates of the component, however the part is placed
+                orient_stl(Path(out_stl), Path(out_stl), face_normal(part.face, in_component=True))
                 stl_turned += 1
 
         if export_png:

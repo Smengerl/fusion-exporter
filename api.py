@@ -75,11 +75,27 @@ def _bom_name(name: str) -> str:
     return re.sub(r'(\s*\((\d+|Mirror|Spiegeln)\))+$', '', name).lstrip('_')
 
 
+MAX_SIZED_BODIES = 4  # more bodies: electronics and the like, their single sizes are of no use
+
+
+def _sizes(component) -> list:
+    """Length, width and height in mm of each body, longest side first, along the axes of the component."""
+    if component.bRepBodies.count > MAX_SIZED_BODIES:
+        return []
+    sizes = []
+    for body in component.bRepBodies:
+        box = body.boundingBox
+        sides = (high - low for low, high in zip(box.minPoint.asArray(), box.maxPoint.asArray()))
+        sizes.append(sorted((round(side * 10, 1) for side in sides), reverse=True))
+    return sorted(sizes, reverse=True)
+
+
 def bom(assembly: str = None) -> dict:
     """What the model, or one assembly of it, consists of. Hidden components count too.
 
     printed: parts to print (names starting with "_" are not printed), hardware: linked components such as
     library screws, other: everything else, e.g. modelled electronics. An assembly of STEP imports is one part.
+    `sizes` in other: the bodies of a part in mm, for rods and other parts that are cut to length.
     """
     design = _design()
     root = design.rootComponent
@@ -120,7 +136,11 @@ def bom(assembly: str = None) -> dict:
         elif key not in excluded and not component.name.startswith('_'):
             count('printed', names[key])
         else:
-            count('other', _bom_name(component.name))
+            name = _bom_name(component.name)
+            count('other', name)
+            sizes = _sizes(component)
+            if sizes:
+                found['other'][name]['sizes'] = sizes
 
     result = {'document': apper.AppObjects().app.activeDocument.name, 'assembly': assembly}
     result.update({kind: sorted(entries.values(), key=lambda e: e['name']) for kind, entries in found.items()})

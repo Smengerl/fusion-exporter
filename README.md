@@ -233,6 +233,8 @@ A hand-written parts list has prices, sources and notes that no model can supply
 
 `assemblies` names the top-level assemblies. Hidden components are counted too. Copies marked `(1)` or `(Mirror)` count as the same part; copies with their own name, such as `_lever_mirrored`, are listed under `other`. An assembly of STEP imports, such as a circuit board, is one part. Screws that are not modelled cannot be counted.
 
+Parts in `other` with up to four bodies also have `sizes`: length, width and height of each body in mm, longest side first. Use them for rods and other parts that are cut to length. The sides are measured along the axes of the component, so a body that is modelled at an angle appears too large.
+
 An AI agent can do the comparison: let it run `bom`, read your parts list and report where the quantities differ.
 
 ### Export options
