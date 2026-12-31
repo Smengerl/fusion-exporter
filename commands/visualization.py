@@ -186,6 +186,16 @@ class ViewState:
             self._bodies += [(body, body.isLightBulbOn) for body in occ.bRepBodies]
         self._remember_component(root)
         self._remember_children(root.occurrences)
+        # Fusion draws the highlight of whatever is under the mouse pointer into saved pictures (#14).
+        # What cannot be selected is not highlighted.
+        self._selectable = [item for item in [o for o, _ in self._occurrences] + [b for b, _ in self._bodies]
+                            if item.isSelectable]
+        for item in self._selectable:
+            item.isSelectable = False
+        ui = adsk.core.Application.get().userInterface
+        if ui.activeCommand == 'SelectCommand':  # not while the export dialog is running
+            ui.terminateActiveCommand()  # drops a highlight that is already there
+            adsk.doEvents()
 
     def _remember_component(self, comp):
         self._components.append((comp, [getattr(comp, p) for p in self._FOLDER_PROPS]))
@@ -205,6 +215,8 @@ class ViewState:
             except Exception:
                 pass
 
+        for item in self._selectable:
+            attempt(lambda: setattr(item, 'isSelectable', True))
         for comp, values in self._components:
             for prop, value in zip(self._FOLDER_PROPS, values):
                 attempt(lambda: setattr(comp, prop, value))
