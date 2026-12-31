@@ -1,12 +1,16 @@
+import json
+
 import adsk.core
 import adsk.fusion
 
 from ..apper import apper
 from . import export_helpers
+from . import slicing
 
 FACES_INPUT_ID = 'print_faces_input_id'
 SELECTION_SET_NAME = 'Druckbett'
 NO_PRINT_SET_NAME = 'Nicht drucken'
+SLICING_SET_NAME = 'Druckvorgaben'
 
 
 def part(face):
@@ -64,23 +68,46 @@ def update_selection_set():
         design.selectionSets.add(faces, SELECTION_SET_NAME)
 
 
-def update_no_print_set():
-    """Keep the browser entry 'Selection Sets > Nicht drucken' equal to the excluded parts."""
+def _update_part_set(set_name, keys):
+    """Keep the browser entry 'Selection Sets > set_name' equal to the bodies of these parts."""
     design = apper.AppObjects().design
     root = design.rootComponent
-    excluded = export_helpers.excluded_parts()
-    bodies = [body for body in root.bRepBodies if export_helpers.part_key(body) in excluded]
+    bodies = [body for body in root.bRepBodies if export_helpers.part_key(body) in keys]
     seen = set()
     for occ in root.allOccurrences:
         key = export_helpers.part_key(occ.component)
-        if key not in seen and key in excluded:
+        if key not in seen and key in keys:
             seen.add(key)
             bodies += list(occ.bRepBodies)
-    old = design.selectionSets.itemByName(NO_PRINT_SET_NAME)
+    old = design.selectionSets.itemByName(set_name)
     if old:
         old.deleteMe()
     if bodies:
-        design.selectionSets.add(bodies, NO_PRINT_SET_NAME)
+        design.selectionSets.add(bodies, set_name)
+
+
+def update_no_print_set():
+    _update_part_set(NO_PRINT_SET_NAME, export_helpers.excluded_parts())
+
+
+def set_slicing(parts, changes, clear: bool = False) -> list:
+    """Apply `changes` (see slicing.change) to each part, given as root bodies or components.
+
+    With `clear` the stored data is dropped first. Returns what each part has afterwards.
+    """
+    group, name = export_helpers.PRINT_FACE_GROUP, export_helpers.SLICING_NAME
+    planned = []
+    for target in parts:  # check everything before the first write
+        attribute = target.attributes.itemByName(group, name)
+        old = slicing.load(attribute.value) if attribute and not clear else {}
+        planned.append((target, attribute, slicing.change(old, changes)))
+    for target, attribute, data in planned:
+        if data:
+            target.attributes.add(group, name, json.dumps(data, ensure_ascii=False))  # add() also replaces
+        elif attribute:
+            attribute.deleteMe()
+    _update_part_set(SLICING_SET_NAME, set(export_helpers.all_slicing()))
+    return [data for _, _, data in planned]
 
 
 def set_printable(targets, printable: bool):

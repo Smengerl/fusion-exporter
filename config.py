@@ -33,6 +33,7 @@ RENDER_WIDTH_KEY = 'render_width'
 RENDER_HEIGHT_KEY = 'render_height'
 RENDER_QUALITY_KEY = 'render_quality'
 RENDER_TRANSPARENT_KEY = 'render_transparent'
+PARTS_LIST_KEY = 'parts_list'
 
 
 EXPORT_STL_DEFAULT_VALUE = True

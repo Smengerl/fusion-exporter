@@ -37,6 +37,8 @@ print/
 
 ## Installation
 
+Tests of the parts that do not need Fusion: `python3 tests/test_slicing.py`.
+
 1. Clone the repository **with submodules**. The `apper` library is a git submodule; without it the add-in fails with `cannot import name 'apper'`.
 
    ```bash
@@ -96,6 +98,43 @@ The marked faces are also collected in the selection set **Druckbett** (browser 
 While the export dialog is open, the bed faces are shown green. Parts without one are shown orange, and the dialog warns about them.
 
 Bodies in the root component get one file each, named after the body, so give them meaningful names.
+
+### Slicer settings and print notes
+
+Some parts are printed differently from the rest of a project, and some things learned from a test print are not a slicer setting at all. **Slicer settings** (next to *Set print bed face*) stores both on a part, so they are saved with the design and travel with every copy and instance of the component.
+
+Pick one or more parts (an assembly stands for all parts in it) and fill in what differs from the default:
+
+- wall generator, wall loops, infill density, layer height, supports, thin walls, brim, filament
+- **Other settings**: any other setting of Bambu Studio / OrcaSlicer as name and value
+- **Reason for the settings**, and **Print notes**: free text of several lines, for example where no supports may be, which feature breaks easily, or in which order to remove supports
+
+Where the picked parts differ, the field says so and stays as it is unless you change it. **Back to defaults** removes everything, notes included. Parts with stored data are listed in **Selection Sets > Druckvorgaben**. Linked components are refused. Save the design to keep the changes.
+
+The data is one attribute per component (or root body), group `AutoExporter`, name `slicing`, every field optional:
+
+```json
+{
+  "filament": "petg",
+  "process": "prozess_020",
+  "supports": "accepted",
+  "thin_walls": "open",
+  "settings": { "wall_generator": "arachne", "wall_loops": "3" },
+  "reason": "lettering is thinner than one line",
+  "notes": "No supports in the cable tie slots.\nKeep supports under the ceiling at the socket."
+}
+```
+
+`supports` is `open` (default, not stored), `accepted` or `none`; `thin_walls` is `open` or `accepted`. Setting names are checked against [`commands/slicer_settings.txt`](commands/slicer_settings.txt). The exporter only stores and lists this data: applying it is up to whatever slices the files.
+
+#### Parts list
+
+The export can write the printed parts, with their quantity over the whole design, settings and notes, into a Markdown file (dialog: **Folders and names > Parts list**, command line: `--parts-list`). Only the text between these two lines is replaced; put them where the table belongs. A file that does not exist yet is created.
+
+```
+<!-- AutoExporter parts: start -->
+<!-- AutoExporter parts: end -->
+```
 
 ### Renderings of named views
 
@@ -189,6 +228,7 @@ Open the design in Fusion, then, from the folder of this repository (or call the
 | `mark --face TOKEN` | Marks exactly this face, with a token from `parts --faces`. For slanted faces. |
 | `unmark PART` | Removes the mark. |
 | `exclude PART...`, `include PART...` | Sets whether parts are printed. `parts` shows it as `print`. Take `--save`. |
+| `slicing --part PART` | Shows the slicer settings and print notes of a part. With `--set KEY=VALUE` (`KEY=` removes it), `--filament`, `--process`, `--supports`, `--thin-walls`, `--reason`, `--notes` (`""` removes it) or `--clear` it changes them. Takes `--save`. |
 | `save` | Saves the design. `mark` and `unmark` also take `--save`. |
 | `views` | Lists the named views and what each one hides (`null`: nothing stored). |
 | `view NAME [--hide X]... [--show X]...` | Defines or updates a named view: camera and visibility as on screen, `--hide`/`--show` applied on top. X is a component, occurrence path or root body. With `--keep` the stored camera and visibility stay and only `--hide`/`--show` change them. Takes `--save`. |
@@ -227,7 +267,7 @@ A hand-written parts list has prices, sources and notes that no model can supply
 
 | Group | Contains |
 | --- | --- |
-| `printed` | parts to print. Unlike `export`, `bom` also leaves out names starting with `_`. |
+| `printed` | parts to print. Unlike `export`, `bom` also leaves out names starting with `_`. A part with stored slicer settings or notes has them in `slicing`. |
 | `hardware` | linked components, such as screws and nuts inserted from Fusion's library |
 | `other` | everything else, such as modelled electronics, imported bearings or excluded parts |
 
@@ -255,6 +295,7 @@ The options of the dialog and their command line counterparts:
 | `--transparent` | off | pictures without background |
 | `--stl-dir`, `--png-dir`, `--zsb-dir`, `--render-dir` | `/stl`, `/png`, `/zsb`, `/rendering` | sub folders of `--out` |
 | `--full-name` | `full` | file name of the full assembly picture |
+| `--parts-list FILE` | none | write the table of printed parts into this Markdown file, see [Parts list](#parts-list) |
 
 `./fusion_export.py export --help` lists all options. The settings of the dialog are not used; the defaults are those of a fresh installation.
 

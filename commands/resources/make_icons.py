@@ -43,13 +43,16 @@ def bed_part(d, ink):
 
 
 def badge(d, kind):
-    colour = {'export': BLUE, 'check': GREEN, 'off': RED, 'remove': RED}[kind]
+    colour = {'export': BLUE, 'check': GREEN, 'off': RED, 'remove': RED, 'note': BLUE}[kind]
     d.ellipse([230, 230, 508, 508], fill=colour, outline=WHITE, width=18)
     if kind == 'export':
         d.line([(369, 440), (369, 320)], fill=WHITE, width=50)
         d.polygon([(292, 350), (369, 262), (446, 350)], fill=WHITE)
     elif kind == 'check':
         d.line([(292, 372), (346, 426), (448, 318)], fill=WHITE, width=52, joint='curve')
+    elif kind == 'note':
+        for y, end in ((318, 440), (369, 440), (420, 396)):
+            d.line([(298, y), (end, y)], fill=WHITE, width=28)
     elif kind == 'off':
         d.rounded_rectangle([282, 340, 456, 398], radius=14, fill=WHITE)
     else:
@@ -63,6 +66,7 @@ ICONS = {
     'view_save': (eye, 'check'),
     'bedface': (bed_part, None),
     'bedface_clear': (bed_part, 'remove'),
+    'slicing': (printer, 'note'),
     'printer_toggle': (printer, None),
     'printer_include': (printer, 'check'),
     'printer_exclude': (printer, 'off'),

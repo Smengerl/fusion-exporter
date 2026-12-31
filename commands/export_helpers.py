@@ -7,6 +7,7 @@ from typing import Callable, Optional, List, Set
 from .. import config
 from ..apper import apper
 from . import named_views
+from . import slicing
 from .print_orientation import orient_stl
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
@@ -139,6 +140,21 @@ def excluded_parts() -> set:
         if parent:  # None if the body or component no longer exists
             keys.add(part_key(parent))
     return keys
+
+
+# Slicer settings and print notes of a part (see slicing.py), stored like the no print mark
+SLICING_NAME = 'slicing'
+
+
+def all_slicing() -> dict:
+    """Stored settings and notes by part_key(). Parts without any are not in it."""
+    found = {}
+    for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, SLICING_NAME):
+        parent = adsk.fusion.BRepBody.cast(attribute.parent) or adsk.fusion.Component.cast(attribute.parent)
+        data = slicing.load(attribute.value) if parent else {}
+        if data:
+            found[part_key(parent)] = data
+    return found
 
 
 def print_face(occ: adsk.fusion.Occurrence):

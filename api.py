@@ -11,7 +11,7 @@ import adsk.fusion
 from . import config
 from .apper import apper
 from .commands import SetPrintFaceCommand as marks
-from .commands import export_helpers, named_views, visualization
+from .commands import export_helpers, named_views, slicing, visualization
 
 DIRECTIONS = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
 
@@ -144,6 +144,11 @@ def bom(assembly: str = None) -> dict:
 
     result = {'document': apper.AppObjects().app.activeDocument.name, 'assembly': assembly}
     result.update({kind: sorted(entries.values(), key=lambda e: e['name']) for kind, entries in found.items()})
+    stored = export_helpers.all_slicing()
+    for key, data in stored.items():
+        entry = found['printed'].get(names.get(key))
+        if entry:
+            entry['slicing'] = data
     result['assemblies'] = [o.component.name for o in root.occurrences if o.childOccurrences.count]
     return result
 
@@ -195,6 +200,19 @@ def set_printable(names: list, printable: bool) -> dict:
     return {'printed' if printable else 'not_printed': names}
 
 
+def slicer_settings(part: str, changes: dict = None, clear: bool = False) -> dict:
+    """Show, or change, the slicer settings and print notes of a part."""
+    found = _part(part)
+    if found.occ and export_helpers.is_linked(found.occ):
+        raise ValueError(f'Linked components cannot carry slicer settings: {part}')
+    target = found.body or found.occ.component
+    if changes or clear:
+        data = marks.set_slicing([target], changes or {}, clear)[0]
+    else:
+        data = export_helpers.all_slicing().get(export_helpers.part_key(target), {})
+    return {'part': part, 'slicing': data}
+
+
 def views() -> dict:
     """The named views with what each one hides (None: nothing stored, rendered with the current visibility)."""
     _design()
@@ -232,13 +250,16 @@ def export(out: str, select: str = 'print', only: list = None,
            render_width: int = config.RENDER_WIDTH_DEFAULT_VALUE,
            render_height: int = config.RENDER_HEIGHT_DEFAULT_VALUE,
            render_quality: int = config.RENDER_QUALITY_DEFAULT_VALUE,
-           render_transparent: bool = config.RENDER_TRANSPARENT_DEFAULT_VALUE) -> dict:
+           render_transparent: bool = config.RENDER_TRANSPARENT_DEFAULT_VALUE,
+           parts_list: str = None) -> dict:
     """Export every part to be printed (default), only those with a bed face ('marked') or the visible ones.
 
     `only` names exactly the parts to export, whether they are printed or not.
     """
     _design()
     render = render and not only and bool(named_views.all_views())
+    if parts_list:
+        slicing.check_parts_list(parts_list)
     if not (stl or png or zsb or full or render):
         raise ValueError('Nothing to export: STL files, pictures and renderings are switched off')
     if render:
@@ -288,5 +309,8 @@ def export(out: str, select: str = 'print', only: list = None,
         only=set(only) if only else None, show_progress=False, orient=orient,
         render={'path': paths['render'], 'width': render_width, 'height': render_height,
                 'quality': render_quality, 'transparent': render_transparent} if render else None)
+    if parts_list:
+        slicing.write_parts_list(parts_list, bom()['printed'])
+        report['parts_list'] = parts_list
     report['document'] = apper.AppObjects().app.activeDocument.name
     return report

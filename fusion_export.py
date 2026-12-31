@@ -135,6 +135,17 @@ def main():
 
     commands.add_parser('save', help='save the design (new version)')
 
+    p = commands.add_parser('slicing', help='show or change the slicer settings and print notes of a part')
+    p.add_argument('--part', required=True)
+    p.add_argument('--set', action='append', metavar='KEY=VALUE', help='slicer setting, repeatable; KEY= removes it')
+    for flag, help_text in (('filament', 'filament'), ('process', 'process profile'), ('reason', 'why it differs'),
+                            ('notes', 'free text, several lines; "" removes it')):
+        p.add_argument(f'--{flag}', help=help_text)
+    p.add_argument('--supports', choices=['open', 'accepted', 'none'])
+    p.add_argument('--thin-walls', choices=['open', 'accepted'])
+    p.add_argument('--clear', action='store_true', help='remove everything stored, before the other options')
+    p.add_argument('--save', action='store_true')
+
     commands.add_parser('views', help='list the named views and what they hide')
     p = commands.add_parser('view', help='define or update a named view (camera and visibility as on screen)')
     p.add_argument('name')
@@ -169,6 +180,8 @@ def main():
                    help='ignore print bed faces: STL and pictures stay in assembly position')
     p.add_argument('--width', type=int)
     p.add_argument('--height', type=int)
+    p.add_argument('--parts-list', metavar='FILE',
+                   help='Markdown file to write the table of printed parts into, between the marker lines')
     p.add_argument('--visual', choices=['current', 'line_drawing', 'shaded_edges', 'shaded_hidden_edges', 'wireframe', 'shaded_perspective'])
     p.add_argument('--keep-scale', action='store_false', dest='zoom_to_fit', help='one zoom level for all pictures')
     p.add_argument('--transparent', action='store_true', help='pictures without background')
@@ -183,13 +196,28 @@ def main():
     if 'out' in arguments:
         arguments['out'] = str(Path(arguments['out']).expanduser().resolve())
     save = command != 'save' and arguments.pop('save', False)
+    if 'parts_list' in arguments:
+        arguments['parts_list'] = str(Path(arguments['parts_list']).expanduser().resolve())
+
+    read_only = command in ('parts', 'views', 'bom')
+    if command == 'slicing':
+        changes = {k: arguments.pop(k) for k in ('filament', 'process', 'supports', 'thin_walls', 'reason', 'notes')
+                   if k in arguments}
+        settings = arguments.pop('set', [])
+        if any('=' not in item for item in settings):
+            parser.error('--set needs KEY=VALUE')
+        if settings:
+            changes['settings'] = dict(item.split('=', 1) for item in settings)
+        arguments['changes'] = changes
+        read_only = not (changes or arguments['clear'])
+        command = 'slicer_settings'
 
     if command in ('exclude', 'include'):
         arguments['printable'] = command == 'include'
         command = 'set_printable'
 
     try:
-        result = call(command, arguments, read_only=command in ('parts', 'views', 'bom'), document=document)
+        result = call(command, arguments, read_only=read_only, document=document)
         if save:
             try:
                 result.update(call('save', {}, document=document))
