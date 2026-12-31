@@ -7,6 +7,7 @@ from typing import Callable, Optional, List, Set
 from .. import config
 from ..apper import apper
 from . import named_views
+from . import slicing
 from .print_orientation import orient_stl
 from .visualization import ViewSettings, ViewState, DEFAULT_MODE
 
@@ -141,6 +142,21 @@ def excluded_parts() -> set:
     return keys
 
 
+# Slicer settings and print notes of a part (see slicing.py), stored like the no print mark
+SLICING_NAME = 'slicing'
+
+
+def all_slicing() -> dict:
+    """Stored settings and notes by part_key(). Parts without any are not in it."""
+    found = {}
+    for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, SLICING_NAME):
+        parent = adsk.fusion.BRepBody.cast(attribute.parent) or adsk.fusion.Component.cast(attribute.parent)
+        data = slicing.load(attribute.value) if parent else {}
+        if data:
+            found[part_key(parent)] = data
+    return found
+
+
 def print_face(occ: adsk.fusion.Occurrence):
     """The marked print bed face of this component (in assembly context), or None."""
     for attribute in apper.AppObjects().design.findAttributes(PRINT_FACE_GROUP, PRINT_FACE_NAME):
@@ -150,8 +166,10 @@ def print_face(occ: adsk.fusion.Occurrence):
     return None
 
 
-def face_normal(face):
-    """Outward normal (assembly coordinates) of a face, or None."""
+def face_normal(face, in_component: bool = False):
+    """Outward normal of a face, or None. In assembly coordinates, or in those of its component."""
+    if face and in_component:
+        face = face.nativeObject or face  # None for a face that is not seen from an assembly
     if face:
         ok, normal = face.evaluator.getNormalAtPoint(face.pointOnFace)
         if ok:
@@ -557,7 +575,8 @@ def _export_components(ao, view: ViewSettings, components: list,
                 export_stl_to_file(out_stl, part.occ)
             stl_files.append(out_stl)
             if normal:
-                orient_stl(Path(out_stl), Path(out_stl), normal)
+                # Fusion writes the STL in the coordinates of the component, however the part is placed
+                orient_stl(Path(out_stl), Path(out_stl), face_normal(part.face, in_component=True))
                 stl_turned += 1
 
         if export_png:

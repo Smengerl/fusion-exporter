@@ -8,6 +8,7 @@ from ..apper import apper
 from . import export_helpers
 from . import named_views
 from . import print_highlight
+from . import slicing
 from . import visualization
 from .. import app_context
 from .. import config
@@ -35,6 +36,7 @@ RENDER_WIDTH_INPUT_ID = 'render_width_input_id'
 RENDER_HEIGHT_INPUT_ID = 'render_height_input_id'
 RENDER_QUALITY_INPUT_ID = 'render_quality_input_id'
 RENDER_TRANSPARENT_INPUT_ID = 'render_transparent_input_id'
+PARTS_LIST_INPUT_ID = 'parts_list_input_id'
 RENDER_GROUP_ID = 'render_group_id'
 COMPONENTS_GROUP_ID = 'components_group_id'
 WHAT_GROUP_ID = 'what_group_id'
@@ -282,8 +284,18 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         transparent = bool(values.get(TRANSPARENT_INPUT_ID, config.TRANSPARENT_BACKGROUND_DEFAULT_VALUE))
         orient = bool(values.get(ORIENT_INPUT_ID, config.ORIENT_DEFAULT_VALUE))
 
+        parts_list = (values.get(PARTS_LIST_INPUT_ID) or '').strip()
+        list_path = str((base / parts_list).resolve()) if parts_list else None
+        if list_path:
+            try:
+                slicing.check_parts_list(list_path)
+            except ValueError as e:
+                ao.ui.messageBox(str(e))  # type: ignore
+                return
+
         # Save preferences for next time (sub folders, not full paths)
         pref = app_context.get_preferences()
+        pref[config.PARTS_LIST_KEY] = parts_list
         pref[config.EXPORT_STL_KEY] = export_stl
         pref[config.STL_SUB_PATH_KEY] = stl_sub
         pref[config.EXPORT_ZSB_KEY] = export_zsb
@@ -314,7 +326,12 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
             export_png, png_path,
             w, h,
             mode, zoom_to_fit, transparent, orient=orient, render=render)
-        ao.ui.messageBox(export_helpers.report_text(report))  # type: ignore
+        text = export_helpers.report_text(report)
+        if list_path:
+            from .. import api  # here: api imports the commands
+            slicing.write_parts_list(list_path, api.bom()['printed'])
+            text += f'\nParts list written: {list_path}'
+        ao.ui.messageBox(text)  # type: ignore
 
 
     def on_create(self, command: adsk.core.Command, inputs: adsk.core.CommandInputs):
@@ -404,6 +421,10 @@ class AbstractExportStlPngCommand(ABC, apper.Fusion360CommandBase):
         adv_group.children.addStringValueInput(PNG_SUB_PATH_INPUT_ID, 'Component pictures folder', _sub_path_pref(pref, config.PNG_SUB_PATH_KEY, config.PNG_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(ZSB_SUB_PATH_INPUT_ID, 'Assembly pictures folder', _sub_path_pref(pref, config.ZSB_SUB_PATH_KEY, config.ZSB_SUB_PATH_DEFAULT_VALUE))
         adv_group.children.addStringValueInput(EXPORT_FULL_ZSB_NAME_INPUT_ID, 'Full assembly name', pref[config.EXPORT_FULL_ZSB_NAME_KEY])
+        list_input = adv_group.children.addStringValueInput(PARTS_LIST_INPUT_ID, 'Parts list (Markdown)',
+                                                            pref.get(config.PARTS_LIST_KEY, ''))
+        list_input.tooltip = ('File to write the table of printed parts with their slicer settings and notes into, '
+                              'absolute or relative to the export folder. Empty: no parts list.')
         adv_group.children.addStringValueInput(RENDER_SUB_PATH_INPUT_ID, 'Renderings folder', _sub_path_pref(pref, config.RENDER_SUB_PATH_KEY, config.RENDER_SUB_PATH_DEFAULT_VALUE))
 
         _update_print_warning(command.commandInputs)

@@ -15,6 +15,7 @@ try:
     from .commands.ExportMarkedStlPngCommand import ExportMarkedStlPngCommand
     from .commands.SetPrintFaceCommand import SetPrintFaceCommand, ClearPrintFaceCommand
     from .commands.SaveViewCommand import SaveViewCommand
+    from .commands.SlicingCommand import SlicingCommand
     from .commands import PrintToggleCommand as print_toggle
 
     # Various Application event samples
@@ -93,6 +94,21 @@ try:
             'cmd_resources': 'bedface_clear',
             'command_promoted': True,
             'cmd_id': ClearPrintFaceCommand.CMD_ID,
+            'debug': config.DEBUG,
+        }
+    )
+
+    my_addin.add_command(
+        'Slicer settings',
+        SlicingCommand,
+        {
+            'cmd_description': 'Slicer settings and print notes of parts. They are saved in the design and listed by bom.',
+            'workspace': 'FusionSolidEnvironment',
+            'toolbar_tab_id': 'ToolsTab',
+            'toolbar_panel_id': 'SolidScriptsAddinsPanel',
+            'cmd_resources': 'slicing',
+            'command_promoted': True,
+            'cmd_id': SlicingCommand.CMD_ID,
             'debug': config.DEBUG,
         }
     )
