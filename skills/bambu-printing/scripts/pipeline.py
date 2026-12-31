@@ -105,8 +105,9 @@ def start(o):
         b = fc.reservation()
         print("Info    reservation:", fc.reservation_text(b) if b else "none")
     addins = Path.home() / "Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns"
-    z("Exporter", (EXPORTER / "fusion_export.py").exists(), str(EXPORTER), "clone Smengerl/fusion-exporter or set FUSION_EXPORTER")
-    z("Exporter as add-in", addins.exists() and any(q.resolve() == EXPORTER.resolve() or (q / "AutoExporter.py").exists() for q in addins.iterdir()), "only needed for the buttons in Fusion", "in Fusion: Utilities > Add-Ins, add the folder")
+    z("Exporter", (EXPORTER / "fusion_export.py").exists() and (EXPORTER / "apper/apper").is_dir(), str(EXPORTER), "git clone --recursive Smengerl/fusion-exporter (or: git submodule update --init), or set FUSION_EXPORTER")
+    there = addins.exists() and any(q.resolve() == EXPORTER.resolve() or (q / "AutoExporter.py").exists() for q in addins.iterdir())
+    print("Info    exporter as add-in:", "yes" if there else "no (only needed for the buttons in Fusion)")
     try:
         import numpy, PIL; z("Python packages", True, "numpy, Pillow")
     except ImportError as e:

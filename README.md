@@ -1,4 +1,4 @@
-# Fusion 360 → GitHub Exporter
+# Fusion 360 → GitHub Exporter and agentic print chain
 
 [![3D Printing](https://img.shields.io/badge/3D_printing-STL-green)](#)
 [![CAD](https://img.shields.io/badge/CAD-Autodesk_Fusion-green)](#)
@@ -6,12 +6,15 @@
 
 Auto GitHub Exporter turns your Autodesk Fusion 360 design into a ready-to-commit GitHub folder: one STL and one preview image per component, assembly previews and renderings of your named views.
 
+With the [skills](skills/) in this repository an AI agent accompanies a part from the design in Fusion to the print on a Bambu Lab H2D, see [Agentic print chain](#agentic-print-chain).
+
 ## Table of Contents
 
 - [Features](#features)
 - [Installation](#installation)
 - [Usage](#usage)
 - [Command line](#command-line)
+- [Agentic print chain](#agentic-print-chain)
 - [Requirements](#requirements)
 - [Compatibility](#compatibility)
 - [Development](#development)
@@ -37,7 +40,7 @@ print/
 
 ## Installation
 
-Tests of the parts that do not need Fusion: `python3 tests/test_slicing.py`.
+Tests of the parts that do not need Fusion: `python3 tests/test_slicing.py` and `python3 tests/test_preflight.py` (needs `numpy`).
 
 1. Clone the repository **with submodules**. The `apper` library is a git submodule; without it the add-in fails with `cannot import name 'apper'`.
 
@@ -308,6 +311,81 @@ The options of the dialog and their command line counterparts:
 - Marks are only kept once the design is saved (`--save` or `save`). This creates a new version.
 - The MCP server has no login: every program on your computer can use it.
 - Another server address can be set in `FUSION_MCP_URL`.
+
+## Agentic print chain
+
+Skills for Claude (Claude Code or Claude Desktop) that use the exporter, Bambu Studio and a printer connector. The add-in works without them.
+
+| Use case | Result | Skills |
+| --- | --- | --- |
+| **Model and check:** change the design in Fusion, slice it, find supports, thin walls, mesh and slicer errors, fix them in Fusion | checked design | `fusion-modeling`, `print-optimization`, `bambu-printing` |
+| **Prepare for printing:** store print orientation, slicer settings and print notes on the part | a design that carries all it needs for printing | `fusion-modeling` |
+| **Document:** STL files, pictures and a parts list with print time, material and notes in your project repository | publishable folder | `bambu-printing` |
+| **Print** with the settings from the design | print job on the printer | `bambu-printing` |
+
+Example requests: "check whether the lid prints without supports", "make this part print faster and show me before and after", "export the design and update the parts list", "print two of the clips".
+
+### What you need
+
+| What | For |
+| --- | --- |
+| Autodesk Fusion with its MCP server switched on | read and change the design, export |
+| Claude Code or Claude Desktop with a shell | run the skills and scripts |
+| Bambu Studio | slicing |
+| Python 3 with `numpy` and `pillow` | checking and slicing scripts |
+| MCP server [bambu-printer-mcp](https://github.com/ceweldy/bambu-printer-mcp) registered as `bambu-printers` | AMS content, status, camera (printing only) |
+| Bambu Connect | handover to the printer (printing only) |
+| Computer use in Claude | dialogs and buttons of Bambu Connect; without it you click them yourself |
+| `ffmpeg` | camera picture of the plate; without it you check the plate yourself |
+
+Only macOS and the Bambu Lab H2D are tested. Print files are built for PETG at 0.20 mm on the right nozzle (AMS), optionally with PLA as support interface from the left one.
+
+### Set it up
+
+1. Clone this repository (see [Installation](#installation)) and link the three skills:
+
+   ```bash
+   mkdir -p ~/.claude/skills
+   ```
+
+   ```bash
+   for s in fusion-modeling print-optimization bambu-printing; do ln -s "$PWD/skills/$s" ~/.claude/skills/$s; done
+   ```
+
+2. Install the Python packages:
+
+   ```bash
+   python3 -m pip install numpy pillow
+   ```
+
+3. Create the slicer profiles from your Bambu Studio:
+
+   ```bash
+   python3 skills/print-optimization/scripts/make_profiles.py
+   ```
+
+4. In Bambu Studio set up a project for the H2D with two filaments (1 = left nozzle, 2 = AMS) at 0.20 mm, save it as 3MF, then:
+
+   ```bash
+   python3 skills/bambu-printing/scripts/pipeline.py setup --template FILE.3mf
+   ```
+
+5. Add the text of [`skills/CLAUDE-snippet.md`](skills/CLAUDE-snippet.md) to your `CLAUDE.md` and fill in the placeholders.
+6. Register the printer connector as described in its repository. Serial number and access code stay in its configuration, never in a project.
+
+Profiles and template are written to `~/.config/print-chain/`. They are created on your machine because they come from Bambu Studio. In the folder of a design, `pipeline.py start` then tells what is still missing.
+
+### What the agent asks before doing
+
+On its own it reads, measures, slices, checks, exports into the project folder and proposes changes. It asks before it changes a shape, settings or orientation, saves the design or commits. Manual steps (start Fusion, save, lock a document, confirm the import in Bambu Connect, **Print** and **Send**) are offered as a question: *Claude does it now*, *I will do it myself*, *Not now*. Before a print you see the plate preview, the camera picture, material, nozzle, time and weight. A camera picture can miss a thin leftover part on the plate.
+
+Passwords, permission prompts and physical work such as loading filament or clearing the plate are always yours.
+
+### Limits and untested
+
+- Supports cannot be blocked in single places; print notes are shown, not applied by a script.
+- The checks judge G-code and shape, not a print. Strength is not calculated by any script.
+- Untested: clicking **Print** and **Send** by the agent, the PLA support interface in this version of the scripts, applying optimisations in Fusion, collision check and simulation.
 
 ## Requirements
 
